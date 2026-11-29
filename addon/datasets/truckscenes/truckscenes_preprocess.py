@@ -65,6 +65,9 @@ def main():
                     help="camera: frame times = real capture times of camera 0; uniform: evenly spaced (v1 behaviour)")
     ap.add_argument("--interpolate_N", type=int, default=4, help="uniform timeline: frames inserted between 2 Hz keyframes")
     ap.add_argument("--max_range", type=float, default=120.0)
+    ap.add_argument("--deskew_objects", action="store_true",
+                    help="move LiDAR points of annotated objects to the frame time using each point's own timestamp "
+                         "and the object's track (removes the smear of fast objects; see the LiDAR section)")
     a = ap.parse_args()
     root, outroot = os.path.expanduser(a.root), os.path.expanduser(a.out)
     L = lambda n: json.load(open(f"{root}/{a.version}/{n}.json", encoding="utf-8"))
@@ -121,30 +124,10 @@ def main():
         W, H = sds[CAMS[0]][0]["width"], sds[CAMS[0]][0]["height"]
         print(f"{F} frames x {len(CAMS)} cams, {W}x{H}; image-to-timeline offset mean {np.mean(img_dt):.1f} ms, max {np.max(img_dt):.1f} ms", flush=True)
 
-        # ---- LiDAR: 6 sensors merged into the ego frame of the frame's LIDAR_TOP_FRONT sweep
-        per_lidar = {ch: closest(ch) for ch in LIDARS}
-        npts = []
-        for fi in range(F):
-            ref = per_lidar["LIDAR_TOP_FRONT"][fi]; ego_inv = np.linalg.inv(world_T_ego(ref)); chunks = []
-            for ch in LIDARS:
-                x = per_lidar[ch][fi]
-                pc = LidarPointCloud.from_file(f"{root}/{x['filename']}").points  # (4+, n) sensor frame
-                p, inten = pc[:3].T.astype(np.float64), pc[3]
-                Te = ego_T_sensor(x); pe = p @ Te[:3, :3].T + Te[:3, 3]  # this sweep's ego frame
-                own = (pe[:, 0] > -18) & (pe[:, 0] < 7) & (np.abs(pe[:, 1]) < 2.6) & (pe[:, 2] < 4.5)  # tractor + trailer
-                keep = ~own & (np.linalg.norm(pe[:, :2], axis=1) < a.max_range)
-                T = ego_inv @ world_T_ego(x)  # sweep ego -> reference ego (motion between the sensors' timestamps)
-                pr = pe[keep] @ T[:3, :3].T + T[:3, 3]
-                chunks.append(np.c_[pr, inten[keep]])
-            pts = np.concatenate(chunks).astype(np.float32); npts.append(len(pts))
-            pts.tofile(f"{out}/lidar/{fi:03d}.bin")
-            np.savetxt(f"{out}/lidar_pose/{fi:03d}.txt", world_T_ego(ref))
-        print(f"LiDAR: {np.mean(npts):,.0f} points per frame (6 sensors, own truck removed)", flush=True)
-
         # ---- objects: 2 Hz keyframe boxes -> tracks interpolated at every frame's timestamp
         #      (position: linear, rotation: Slerp, size: linear; a frame up to 50 ms outside the annotated span
         #       gets the nearest annotated box)
-        by_inst = {}
+        by_inst, tracks = {}, {}
         for b in all_ann:
             if b["sample_token"] in toks and inst_cat[b["instance_token"]] in DYNAMIC:
                 by_inst.setdefault(b["instance_token"], []).append((samples[b["sample_token"]]["timestamp"], b))
@@ -166,12 +149,64 @@ def main():
             sizes = [[float(np.interp(tq[i], kt, lwh[:, j])) for j in range(3)] for i in range(len(frames))]
             instances_info[oid] = dict(id=tok, class_name=inst_cat[tok],
                                        frame_annotations=dict(frame_idx=frames, obj_to_world=o2w, box_size=sizes))
+            tracks[oid] = (kt, Rs, tr)
             for f in frames: frame_instances[f].append(oid)
         json.dump(instances_info, open(f"{out}/instances/instances_info.json", "w"))
         json.dump(frame_instances, open(f"{out}/instances/frame_instances.json", "w"))
         ncls = {}
         for v in instances_info.values(): ncls[v["class_name"]] = ncls.get(v["class_name"], 0) + 1
         print(f"objects: {len(instances_info)} tracks {ncls}; skipped classes {skipped}", flush=True)
+
+        def track_pose(oid, t):
+            """object-to-world rotations (n,3,3) and translations (n,3) of track oid at times t (us, clamped to span)"""
+            kt, Rs, tr = tracks[oid]; t = np.clip(np.asarray(t, np.float64), kt[0], kt[-1])
+            R = Slerp(kt, Rs)(t).as_matrix() if len(kt) > 1 else np.repeat(Rs.as_matrix(), len(t), 0)
+            return R, np.stack([np.interp(t, kt, tr[:, j]) for j in range(3)], 1)
+
+        # ---- LiDAR: 6 sensors merged into the ego frame of the frame's LIDAR_TOP_FRONT sweep
+        #  Ego motion between sweeps is compensated with each sweep's own ego pose. Other objects' motion is not:
+        #  the 6 sweeps start up to ~50 ms apart and every point carries its own time (+-40 ms around its sweep),
+        #  so a car at 25 m/s is smeared over ~2 m along its heading and partly falls outside its box.
+        #  --deskew_objects: a point that lies inside an object's box AT THE POINT'S OWN TIME is expressed in the
+        #  box frame of that time and placed back with the box of the frame time (= image time).
+        per_lidar = {ch: closest(ch) for ch in LIDARS}
+        npts, nmoved, shift = [], 0, []
+        for fi in range(F):
+            ref = per_lidar["LIDAR_TOP_FRONT"][fi]; ego_inv = np.linalg.inv(world_T_ego(ref)); chunks = []
+            for ch in LIDARS:
+                x = per_lidar[ch][fi]
+                lpc = LidarPointCloud.from_file(f"{root}/{x['filename']}"); pc = lpc.points  # (4+, n) sensor frame
+                p, inten = pc[:3].T.astype(np.float64), pc[3]
+                Te = ego_T_sensor(x); pe = p @ Te[:3, :3].T + Te[:3, 3]  # this sweep's ego frame
+                own = (pe[:, 0] > -18) & (pe[:, 0] < 7) & (np.abs(pe[:, 1]) < 2.6) & (pe[:, 2] < 4.5)  # tractor + trailer
+                keep = ~own & (np.linalg.norm(pe[:, :2], axis=1) < a.max_range)
+                Tw = world_T_ego(x); pw = pe[keep] @ Tw[:3, :3].T + Tw[:3, 3]
+                if a.deskew_objects:
+                    tp = lpc.timestamps.astype(np.int64).ravel()[keep]; done = np.zeros(len(pw), bool)
+                    for oid in frame_instances[fi]:
+                        fa = instances_info[oid]["frame_annotations"]; i = fi - fa["frame_idx"][0]
+                        Bf = np.array(fa["obj_to_world"][i]); l, w, h = fa["box_size"][i]
+                        q = (pw - Bf[:3, 3]) @ Bf[:3, :3]  # world -> box frame at the frame time
+                        cand = np.where(~done & (np.abs(q[:, 0]) < l / 2 + 4) & (np.abs(q[:, 1]) < w / 2 + 1.5)
+                                        & (np.abs(q[:, 2]) < h / 2 + 0.5))[0]
+                        if not len(cand): continue
+                        R, t = track_pose(oid, tp[cand])
+                        qp = np.einsum("nji,nj->ni", R, pw[cand] - t)  # box frame at each point's own time
+                        ins = (np.abs(qp[:, 0]) < l / 2) & (np.abs(qp[:, 1]) < w / 2) & (np.abs(qp[:, 2]) < h / 2)
+                        if not ins.any(): continue
+                        sel = cand[ins]; new = qp[ins] @ Bf[:3, :3].T + Bf[:3, 3]
+                        shift.append(np.linalg.norm(new - pw[sel], axis=1)); pw[sel] = new; done[sel] = True
+                    nmoved += int(done.sum())
+                pr = pw @ ego_inv[:3, :3].T + ego_inv[:3, 3]  # world -> reference ego
+                chunks.append(np.c_[pr, inten[keep]])
+            pts = np.concatenate(chunks).astype(np.float32); npts.append(len(pts))
+            pts.tofile(f"{out}/lidar/{fi:03d}.bin")
+            np.savetxt(f"{out}/lidar_pose/{fi:03d}.txt", world_T_ego(ref))
+        print(f"LiDAR: {np.mean(npts):,.0f} points per frame (6 sensors, own truck removed)", flush=True)
+        if a.deskew_objects and shift:
+            s = np.concatenate(shift)
+            print(f"deskew: {nmoved:,} object points moved; shift median {np.median(s):.2f} m, "
+                  f"p90 {np.percentile(s, 90):.2f} m, max {s.max():.2f} m", flush=True)
 
         # ---- coarse dynamic masks: 2D bounding rectangle of each fully visible projected box (as nuScenes)
         groups = dict(all=DYNAMIC, human=HUMAN, vehicle=VEHICLE)

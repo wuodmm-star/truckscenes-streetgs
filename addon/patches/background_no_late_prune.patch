@@ -1,0 +1,21 @@
+--- a/models/gaussians/vanilla.py
++++ b/models/gaussians/vanilla.py
+@@ -277,14 +277,16 @@
+ 
+             # cull NOTE: Offset all the opacity reset logic by refine_every so that we don't
+                 # save checkpoints right when the opacity is reset (saves every 2k)
+-            if self.step % reset_interval > max(self.num_train_images, self.ctrl_cfg.refine_interval):
++            # [no_late_prune] (default off) stop cull + opacity reset together with densification
++            late = bool(self.ctrl_cfg.get("no_late_prune", False)) and self.step >= self.ctrl_cfg.stop_split_at
++            if (not late) and self.step % reset_interval > max(self.num_train_images, self.ctrl_cfg.refine_interval):
+                 deleted_mask = self.cull_gaussians()
+                 param_groups = self.get_gaussian_param_groups()
+                 remove_from_optim(optimizer, deleted_mask, param_groups)
+             print(f"Class {self.class_prefix} left points: {self.num_points}")
+                     
+             # reset opacity
+-            if self.step % reset_interval == self.ctrl_cfg.refine_interval:
++            if (not late) and self.step % reset_interval == self.ctrl_cfg.refine_interval:
+                 # NOTE: in nerfstudio, reset_value = cull_alpha_thresh * 0.8
+                     # we align to original repo of gaussians spalting
+                 reset_value = torch.min(self.get_opacity.data,

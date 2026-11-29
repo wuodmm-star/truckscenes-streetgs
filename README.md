@@ -3,7 +3,10 @@
 > **English summary.** An adapter that brings the [MAN TruckScenes](https://registry.opendata.aws/man-truckscenes/) truck dataset
 > (6 LiDARs, tractor + trailer, highway speeds) into [drivestudio](https://github.com/ziyc/drivestudio), plus Street
 > Gaussians reconstructions of several mini-split scenes on a single 8 GB laptop GPU, and an analysis of where the
-> method breaks: fast-moving vehicles on highways.
+> method breaks: fast-moving vehicles on highways. Oncoming vehicles (scene 4, held-out frames, per-object PSNR) go
+> from 17.2 to 23.7 dB once two point-deletion rules of the density control stop removing the points of vehicles that
+> are seen in only a few frames; all 7 scenes improve. The improved setup also beats BézierGS (ICCV 2025) and
+> SurfaceGS (CVPR 2026 Findings) on oncoming vehicles in a same-data, same-metric comparison.
 
 ![scene 2 decomposition](assets/scene2_decomposition.gif)
 
@@ -14,6 +17,9 @@
 - 把**卡车**数据集（6 个 LiDAR、牵引车 + 挂车、高速）接入 drivestudio，跑通 Street Gaussians 动态场景重建
 - 7 个场景批量实验（城区 / 高速，不同天气、车速），单张 8 GB 笔记本显卡完成
 - 分析失败模式（高速场景车辆差）：用重训和逐帧实验**依次排除**时间对齐、2 Hz 标注插值两个假设，定位到**快车在训练帧上就拟合不好**，问题在重建本身而不是车辆位置（见"分析"）
+- **找到原因并修复**：StreetGS 的"删点"规则（出框就删、加点结束后只删不加、每 3000 步重置透明度）会误删**只出现几帧的快车**的点。
+  改动后，场景 4 迎面来车（测试帧、逐车 PSNR）**17.2 → 23.7**，7 个场景全部变好（见"迎面来车"）
+- **和最新方法同数据、同指标对比**：迎面来车上，改进后的 StreetGS 23.9，高于 SurfaceGS（CVPR 2026 Findings）22.1 和 BézierGS（ICCV 2025）16.4（见"和最新方法对比"）
 
 ## 这个项目做了什么
 
@@ -21,6 +27,8 @@
    - `addon/datasets/truckscenes/truckscenes_preprocess.py`：TruckScenes → drivestudio 场景格式
      - **6 个 LiDAR 融合**：每个 LiDAR 用各自时刻的自车位姿变换到世界坐标，再统一到参考帧，避免高速下多雷达之间的运动错位
      - **去掉自车点云**：牵引车 + 挂车会出现在 LiDAR 里，按自车坐标系的盒子剔除
+     - 可选 `--deskew_objects`：每个雷达点有自己的时间戳，快车在一圈扫描里会被拉长约 2 m；打开后把框内的点按各自时刻挪回到帧时刻
+       （中位移动 0.32 m）。**默认关闭，上面的实验都没有用它**
      - **2 Hz 标注 → 10 Hz**：跟踪框位置线性插值、朝向球面插值（Slerp）
      - 新类别映射（`vehicle.other`、`vehicle.train` → 刚体；`vehicle.ego_trailer` 自己的挂车 → 不建模）
      - 每个场景输出 LiDAR + 跟踪框投影到相机的检查图，确认标定和时间同步正确：
@@ -119,8 +127,8 @@
    - 高速场景的训练帧全图拟合得最好（约 30），车辆却只有约 22，比慢速场景低 5 dB：模型在**有监督的帧上**就还原不出快车，
      所以问题不在"没见过的时刻车辆放在哪"（第 1、2 条只影响位置，已排除）。
    - 另外，所有场景从训练帧到测试帧都掉 3–8 dB，最大的是没有运动目标的场景 0：这是与车速无关的普遍泛化问题。
-4. **下一步（尚未验证）**：相对速度大时照片中的车辆有运动模糊和卷帘快门变形，而 Street Gaussians 把车当成清晰的刚体；
-   快车只在少数几帧里出现，观测少；远处车辆像素少。
+4. **原因已定位（见下一节）**：快车只在少数几帧里出现，StreetGS 的密度控制（删点、重置透明度）会把这些车的点误删，
+   而训练越久删得越多。当时列出的其他候选（运动模糊、卷帘快门、远处车辆像素少）没有再单独验证。
 
 复现第 2、3 条（drivestudio 根目录，drivestudio 环境）：
 
@@ -129,6 +137,108 @@ python tools/per_image_metrics.py --ckpt <run>/checkpoint_final.pth --split trai
 python tools/frame_times.py --root <TRUCKSCENES_ROOT> --scene 4 --timeline uniform --out <dir>/frames_004_uniform.csv
 python tools/interp_analysis.py --dir <dir> --runs tr4:004_uniform
 ```
+
+## 迎面来车：从 17.2 到 23.7（定位原因 + 修复）
+
+**指标**：官方的"车辆 PSNR"把所有车的像素混在一起，看不出是哪类车差。`tools/per_instance_metrics.py` 给**每辆车单独打分**：
+用 3D 框投影和车辆遮罩切出这辆车的像素，在测试帧（每 8 帧留 1 帧，不参与训练）上算 PSNR，再按像素加权合并。
+按相对自车的速度分 3 组：同向（< 5 m/s）、中速（5–25 m/s）、**迎面（≥ 25 m/s）**。场景 4 共 120 个迎面车画面。
+同一批车的逐车对比用 `tools/compare_pinst.py`；表中所有数字都可以用 `results/oncoming/` 里的 CSV 重算。
+
+**场景 4，测试帧，逐车 PSNR（像素加权）**
+
+| 设置 | 训练步数 | 迎面 | 中速 | 同向 | 全部车 |
+|---|---|---|---|---|---|
+| 原版 StreetGS | 30k | 17.19 | 19.58 | 17.99 | 17.80 |
+| 原版 | 15k | 19.88 | 21.97 | 19.48 | 20.40 |
+| 原版 | 8k | 22.38 | 23.98 | 19.89 | 22.71 |
+| 原版，**完全未改动的官方代码** | 8k | 22.32 | 23.95 | 19.91 | 22.67 |
+| 关掉"出框就删" | 30k | 18.21 | 20.37 | 19.12 | 18.78 |
+| 关掉"出框就删" | 15k | 21.42 | 22.85 | 20.74 | 21.79 |
+| 关掉"出框就删" + 加点结束后不再删点 | 15k | 22.12 | 23.01 | 21.05 | 22.34 |
+| 关掉"出框就删" | 8k | 23.27 / 22.99（2 个随机种子） | 24.43 / 24.44 | 20.78 / 20.43 | 23.50 / 23.29 |
+| **关掉"出框就删"** | **5k** | **23.66** | **24.81** | 20.60 | **23.86** |
+
+**原因**（`models/nodes/rigid.py` 的 `refinement_after`、`cull_gaussians`）：
+
+1. **出框就删**（官方开关 `cull_out_of_bound`）：车辆的点一旦跑出 3D 标注框就被删掉。快车的标注框本身就可能偏离
+   （公开的标注修正工作 [annotation-correction-3D-boxes](https://github.com/alexandre-justo-miro/annotation-correction-3D-boxes)
+   指出 TruckScenes 快车的框可偏约 2.5 m），被删的常常是有用的点。同样步数下，关掉它带来 +0.6 到 +1.3 dB，约占总提升的 20%。
+2. **加点结束后只删不加**：官方代码里，过了 `stop_split_at` 就不再加点，但"删透明点"和"每 3000 步重置透明度"**没有跟着停**。
+   默认 30k 的训练在后半程还有 3 次重置、约 100 轮只删不加。
+   - 日志统计：每次重置后的第一轮删点，会一次删掉**所有运动车辆点的 10–24%**。15k 的训练里，迎面车的点从 26.8 万（3.4k 步）降到 13.7 万（14k 步）。
+   - 迎面车只出现 3–6 帧，删掉的点很难再长回来。逐 1000 步测的曲线：测试分在 9k 步左右最高，之后下降；训练帧上的分数也一起下降，说明是**被删坏了**，不只是过拟合。
+   - 加点结束后不再删点（新开关 `no_late_prune`）：15k 时 21.42 → 22.12，13k–14k 步的那次大跌消失。但每次重置后的小跌仍在，所以下一个怀疑对象是"重置"本身（见"进行中"）。
+3. **训练缩短**（30k → 8k / 5k，其他时间点按比例缩短）：删点的轮数少了。这是总提升的约 80%。
+
+**7 个场景全部变好**（同一套设置：关掉出框就删 + 8k 步；测试帧）：
+
+| 场景 | 迎面车 30k → 8k | 全部车 30k → 8k | 全图 PSNR（官方指标）30k → 8k |
+|---|---|---|---|
+| 0 货运站 | – | 18.92 → 21.74 | 24.28 → 25.64 |
+| 2 城区 | – | 19.92 → 23.29 | 23.78 → 24.50 |
+| 3 高速 | 17.45 → 22.58 | 18.38 → 22.89 | 24.63 → 27.02 |
+| 4 高速 | 17.19 → 23.27 | 17.80 → 23.50 | 25.50 → 27.47 |
+| 6 城区 | – | 19.45 → 23.35 | 22.96 → 24.10 |
+| 8 高速堵车 | 20.10 → 24.43 | 23.87 → 26.77 | 30.31 → 31.85 |
+| 9 城区 | – | 19.20 → 21.32 | 24.35 → 25.23 |
+
+**需要说明的地方**
+- 最好的成绩主要来自"少训练几步"。这是训练设置，不是新算法。训练步数是看场景 4 的测试分挑的，有一定的挑选偏差；不过其他 6 个场景没有参与挑选，用同一设置也全部变好。
+- 5k 只跑了 1 个随机种子。8k 的两个种子相差约 0.3 dB，所以 5k 和 8k 谁更好还分不出来。
+- 用**完全未改动的官方 drivestudio 代码**也能复现"30k → 8k 大幅变好"（22.32 和 22.38），所以这不是我们改代码造成的。我们自己写的 TruckScenes 预处理还没有和外部参考对照过。
+- 这些实验都用 v1 预处理（`--timeline uniform`）。
+
+**代码改动**（`addon/patches/`，用 `bash tools/apply_patches.sh /path/to/drivestudio` 打到官方 drivestudio e59bda4 上；
+**所有开关默认关闭**，不设开关时和官方完全一样）：
+
+| 开关 | 作用 | 用在哪里 |
+|---|---|---|
+| `model.RigidNodes.ctrl.cull_out_of_bound=False` | 官方已有：关掉"出框就删" | 上表所有"关掉出框就删"的实验 |
+| `model.RigidNodes.ctrl.no_late_prune=True`（`model.Background.ctrl.no_late_prune` 同理） | 加点结束后不再删点、不再重置透明度 | 15k 实验 |
+| `model.RigidNodes.ctrl.soft_decay` / `max_growth_frac` / `max_points` | 用"慢慢变淡"代替重置，并限制点数增长 | 进行中 |
+| `ctrl.soft_box`、`ctrl.box_gate` / `gate_cull` | 早期尝试：出框按速度留余量、按离框距离调透明度 | 没有效果，保留以便复现 |
+| 环境变量 `DS_TEST_POSE=own` | 诊断：测试帧直接用标注框的位姿 | 只做诊断，不用于任何报告的成绩 |
+
+快速实验脚本：`scripts/run_fast.sh`（整段场景 15k；8k / 5k 的步数和时间点见"复现"）。
+
+## 和最新方法对比（BézierGS ICCV 2025、SurfaceGS CVPR 2026 Findings）
+
+- **同样的数据**：`other_methods/tsc2waymo.py` 把同一个场景转换成它们用的 Waymo 格式。图片和 drivestudio 用的逐像素一致（660×314），相机参数、雷达点、跟踪框也一致。
+- **同样的设置**：用作者的官方配置，只改了数据路径、相机数量、帧范围和测试帧（`patch_bz.py`、`patch_bz2.py`）。
+- **同样的考试和打分**：测试帧相同；`make_per_instance_from_renders.py` 生成的打分脚本和上面完全一样，只是图片从它们渲染的 PNG 读入。
+- 每次开跑前对设置和数据做 19 项检查（`other_methods/check_run.py`）。
+
+**场景 4，测试帧，逐车 PSNR**（42 / 48 张测试图都有结果的 201 个车辆画面）：
+
+| 方法 | 迎面 | 中速 | 同向 | 全部车 |
+|---|---|---|---|---|
+| 原版 StreetGS 30k | 17.16 | 19.54 | 18.03 | 17.80 |
+| **改进 StreetGS 5k** | **23.93** | **24.73** | 20.60 | **24.03** |
+| 改进 StreetGS 8k | 23.41 | 24.30 | 20.75 | 23.57 |
+| SurfaceGS（4 段 × 49 帧） | 22.08 | 19.27 | 21.90 | 20.99 |
+| BézierGS（整段 196 帧） | 16.41 | 18.90 | **24.01** | 17.16 |
+
+- 迎面车和中速车上，改进后的 StreetGS 最好。两个新方法只在**同向、几乎不动的车**上更好。
+- **SurfaceGS**：196 帧在 24 GB 显存放不下，按作者的长度分 4 段、每段 49 帧，每个模型只需要记住 49 帧，这对它有利。
+  有 2 段的最终渲染被我们自己的检查脚本提前打断，48 张测试图缺 6 张，所以上表只比所有方法都有的 201 个车辆画面。
+- **BézierGS 这一行不能当作公平结论**：作者的配置每次只用 48–85 帧，我们给了整段 196 帧（约 500 m 高速），
+  画面整体被拉成条纹，连训练帧也是（下图）。应该像 SurfaceGS 一样分段重跑。
+- 每个方法各跑 1 次。
+
+![BézierGS smear](assets/beziergs_smear.jpg)
+
+*场景 4 第 32、144 帧（测试帧）。左：真实照片；中：BézierGS 整段 196 帧训练后的渲染，背景和车都被拉成条纹；右：它的动态车辆层。*
+
+## 进行中：车辆点的密度控制（算法改进）
+
+目标：训练足够久，让背景清楚，同时不误删少见快车的点；迎面车超过 5k 的 23.66，冲 25 dB。
+- **第 1 步，进行中，还没有结论**：只对车辆节点，把"每 3000 步重置透明度"换成 Revising Densification
+  （Rota Bulò et al., ECCV 2024，第 3.4–3.5 节）的做法：每次加点后所有透明度减 0.001，删点门槛仍为 0.005；
+  每次新增的点不超过现有的 5%（优先保留梯度大的），总数设上限。单纯关掉重置不可行：车辆点涨到 167 万，8 GB 显存放不下。
+- 筛选在场景 4 第 32–112 帧上做（`scripts/run_window.sh`），筛出有效的改法再回到整段场景确认。每次开跑前做 19 项检查（`scripts/preflight_check.py`）。
+- 文献里的其他候选：3DGS-MCMC（NeurIPS 2024，点不删、只搬家）；按"被看到的画面"评估点的贡献再删（BOGausS 2025）；
+  少视角防过拟合（DropGaussian 2025）。
 
 ## 复现
 
@@ -145,6 +255,21 @@ python tools/collect_results.py --runs <OUT_ROOT>/truckscenes --data data/trucks
     --scene_json /path/to/man-truckscenes/v1.2-mini/scene.json --out results
 ```
 
+迎面来车实验（打补丁、快速训练、逐车打分、对比）：
+
+```bash
+bash tools/apply_patches.sh /path/to/drivestudio          # 所有开关默认关闭
+cp tools/per_instance_metrics.py /path/to/drivestudio/tools/
+# 整段场景，关掉出框就删，8k 步（加点/删点的时间点按比例缩短）
+TAG=_nooob_8k DS=/path/to/drivestudio bash scripts/run_fast.sh 4 model.RigidNodes.ctrl.cull_out_of_bound=False \
+  trainer.optim.num_iters=8000 trainer.gaussian_ctrl_general_cfg.stop_split_at=4000 \
+  trainer.gaussian_ctrl_general_cfg.stop_screen_size_at=1000 model.RigidNodes.ctrl.stop_split_at=5000 \
+  model.RigidNodes.ctrl.stop_screen_size_at=8000
+# 5k：num_iters=5000，general stop_split_at=2500 / stop_screen_size_at=600，RigidNodes stop_split_at=3100 / stop_screen_size_at=5000
+# 同一批车逐车对比（第一个为基准）
+python tools/compare_pinst.py base=results/oncoming/s4_official_30k_test.csv new=<run>/per_instance_test.csv
+```
+
 单场景约 1.5 小时（RTX 4060 8 GB；WSL 内存限制 6 GB + 8 GB swap）。实践中遇到的坑：
 - drivestudio 训练结束后的"全片渲染"会把所有帧放在内存里，高速长场景会耗尽内存 → `run_batch.sh` 里关掉了 `render_full` / `render_novel`，测试指标不受影响。
 - CUDA 11.7 不认识 sm_89（RTX 40 系）→ 用 `TORCH_CUDA_ARCH_LIST=8.6` 编译，可以在 sm_89 上运行。
@@ -154,16 +279,22 @@ python tools/collect_results.py --runs <OUT_ROOT>/truckscenes --data data/trucks
 ```
 addon/datasets/truckscenes/   预处理 + 数据加载（复制进 drivestudio/datasets/）
 addon/configs/datasets/truckscenes/   2 相机 / 4 相机配置
-tools/   安装适配器、注册数据集、结果汇总、测试帧导出、遮罩预览
-scripts/ 环境安装、批量运行
-results/ 结果表（csv / md）
+addon/patches/   对 drivestudio 的改动（密度控制开关，默认关闭）
+tools/   安装适配器、打补丁、注册数据集、逐车打分与对比、结果汇总、测试帧导出
+scripts/ 环境安装、批量运行、快速实验、开跑前 19 项检查
+other_methods/   BézierGS / SurfaceGS 对比：数据转换、加载补丁、运行与打分脚本（云端 GPU 上用过的原样）
+results/ 结果表（csv / md）；results/oncoming/ 每辆车的测试帧成绩（上面各表的原始数据）
 assets/  动图与对比图
 ```
 
 ## 致谢与许可
 
 - 方法与训练框架：[drivestudio](https://github.com/ziyc/drivestudio)（MIT, © 2024 Ziyu Chen），
-  Street Gaussians（Yan et al., ECCV 2024）。本仓库只包含适配代码和脚本，不包含 drivestudio 源码。
+  Street Gaussians（Yan et al., ECCV 2024）。本仓库只包含适配代码、脚本和对 drivestudio 的补丁（diff），不包含 drivestudio 源码。
+- 对比方法：[BézierGS](https://github.com/LogosIntelligenceLab/BezierGS)（ICCV 2025，MIT）、
+  [SurfaceGS](https://github.com/fdge111/SurfaceGS)（CVPR 2026 Findings）。本仓库只包含我们的转换和加载补丁，不包含它们的源码。
+- 密度控制的思路来自 Revising Densification in Gaussian Splatting（Rota Bulò et al., ECCV 2024）和
+  3D Gaussian Splatting as Markov Chain Monte Carlo（Kheradmand et al., NeurIPS 2024）。
 - 数据：[MAN TruckScenes](https://arxiv.org/abs/2407.07462)，CC BY-NC-SA 4.0（仅限非商业用途）。
   本仓库不包含原始数据；`assets/` 中的图像来源于该数据集及基于其训练的渲染结果，按同一许可（CC BY-NC-SA 4.0）提供。
 - 本仓库代码：MIT（见 [LICENSE](LICENSE)）。

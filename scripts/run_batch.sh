@@ -13,6 +13,7 @@
 #   TIMELINE    camera (frame times = real camera capture times) | uniform (v1)   [camera]
 #   DATA        processed-data folder, relative to DS              [data/truckscenes/processed_<TIMELINE>/mini]
 #   TAG         suffix of the run name                             [empty]
+#   PREP_ARGS   extra preprocess flags, e.g. --deskew_objects      [empty]
 source ${CONDA_SH:-~/miniforge3/etc/profile.d/conda.sh}
 [ -d /usr/lib/wsl/lib ] && export LD_LIBRARY_PATH=/usr/lib/wsl/lib   # WSL: CUDA driver libs
 DS=${DS:-~/gs/drivestudio}; TS_ROOT=${TS_ROOT:-~/gs/data/truckscenes/man-truckscenes}; TS_PY=${TS_PY:-python}
@@ -25,7 +26,7 @@ say() { echo "$(date +%T) $*" | tee -a $LOG/progress.txt; }
 for S in "$@"; do
   P=$(printf "%03d" $S); cd $DS
   say "scene $S: preprocess"
-  [ -d $DATA/$P/lidar ] || $TS_PY datasets/truckscenes/truckscenes_preprocess.py --root $TS_ROOT --out $DATA --scenes $S --timeline $TIMELINE \
+  [ -d $DATA/$P/lidar ] || $TS_PY datasets/truckscenes/truckscenes_preprocess.py --root $TS_ROOT --out $DATA --scenes $S --timeline $TIMELINE $PREP_ARGS \
       > $LOG/prep_$P.log 2>&1 || { say "scene $S: PREPROCESS FAILED"; continue; }
 
   say "scene $S: masks"
