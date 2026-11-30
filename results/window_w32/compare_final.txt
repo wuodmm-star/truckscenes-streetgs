@@ -1,0 +1,46 @@
+== 2026-11-30 02:42:27 final comparison: scene 4 window frames 32-112, 2 front cams, 20 test images, same scorer + GT
+SG = StreetGS (drivestudio), SA = SplatAD (neurad-studio, official except per-actor seed cap 5000)
+-- run log
+02:41:03 win streetgs_2cams_s4_w32_30k_official train rc=0
+02:41:37 win streetgs_2cams_s4_w32_30k_official pinst test rc=0
+02:42:16 win streetgs_2cams_s4_w32_30k_official pinst train rc=0
+02:42:16 queue_after_splatad done
+22:50:02 local_w32_actorcap5000_30k start: --pipeline.model.max-num-seed-points-per-actor 5000 | dp: 
+01:29:30 local_w32_actorcap5000_30k train rc=0
+01:30:39 local_w32_actorcap5000_30k render rc=0
+01:31:08 local_w32_actorcap5000_30k pinst rc=0
+dump SG30k_off rc=0
+dump SG15k rc=0
+
+-- per-object pooled PSNR (paired object-images; rel = speed relative to the ego truck, m/s)
+79 paired object-images; pooled PSNR (pixel-weighted) per group
+group                  n         SG5k        SG15k    SG30k_off         SA8k        SA30k   per-object median gain vs SG5k
+same dir, rel<5       10        21.31        19.87        18.03        26.45        27.57   SG15k: -1.06 (better in 20%); SG30k_off: -3.36 (better in 20%); SA8k: +5.81 (better in 80%); SA30k: +5.79 (better in 100%)
+rel 5-25              12        24.79        22.92        20.71        21.39        21.79   SG15k: -2.43 (better in 17%); SG30k_off: -4.69 (better in 8%); SA8k: -1.74 (better in 8%); SA30k: -0.78 (better in 50%)
+oncoming rel>=25      57        22.90        19.96        17.64        19.87        20.10   SG15k: -3.56 (better in 7%); SG30k_off: -5.91 (better in 2%); SA8k: -1.66 (better in 23%); SA30k: -1.99 (better in 23%)
+ALL                   79        23.30        20.59        18.29        20.30        20.57   SG15k: -2.53 (better in 10%); SG30k_off: -5.57 (better in 5%); SA8k: -1.40 (better in 28%); SA30k: -1.38 (better in 37%)
+
+-- full-image PSNR (PNG renders vs drivestudio test GT)
+SG5k                         20 images  mean-of-image PSNR  27.40  pooled PSNR  27.20
+SG15k                        20 images  mean-of-image PSNR  26.68  pooled PSNR  26.33
+SG30k_off                    20 images  mean-of-image PSNR  24.90  pooled PSNR  24.47
+SA8k                         20 images  mean-of-image PSNR  26.99  pooled PSNR  26.72
+SA30k                        20 images  mean-of-image PSNR  28.53  pooled PSNR  28.31
+
+-- StreetGS official 30k per-instance summary (scored from the checkpoint)
+79 object-images (26 objects) in 20 test images -> ~/gs/out/drivestudio/truckscenes/streetgs_2cams_s4_w32_30k_official/per_instance_test.csv
+  speed  0-1  m/s:     6 object-images,   2 objects, pooled PSNR  21.15, median PSNR  19.34
+  speed  1-5  m/s:     1 object-images,   1 objects, pooled PSNR  17.33, median PSNR  17.33
+  speed 15-25 m/s:    65 object-images,  21 objects, pooled PSNR  17.67, median PSNR  17.15
+  speed 25-99 m/s:     7 object-images,   2 objects, pooled PSNR  19.95, median PSNR  18.89
+  rel_speed  0-1  m/s:     9 object-images,   1 objects, pooled PSNR  17.86, median PSNR  16.84
+  rel_speed  1-5  m/s:     1 object-images,   1 objects, pooled PSNR  19.70, median PSNR  19.70
+  rel_speed  5-15 m/s:     6 object-images,   2 objects, pooled PSNR  20.39, median PSNR  19.39
+  rel_speed 15-25 m/s:     6 object-images,   2 objects, pooled PSNR  21.15, median PSNR  19.34
+  rel_speed 25-99 m/s:    57 object-images,  21 objects, pooled PSNR  17.64, median PSNR  17.01
+
+-- drivestudio own test metrics (float renders; 5k base 27.405 == our PNG full-image 27.40)
+SG5k: {"image_metrics/test/psnr": 27.405237007141114, "image_metrics/test/ssim": 0.8044752955436707, "image_metrics/test/lpips": 0.21462393552064896, "image_metrics/test/occupied_psnr": 25.57503995895386, "image_metrics/test/occupied_ssim": 0.7321388185024261, "image_metrics/test/masked_psnr": 23.450429248809815, "image_metrics/test/m
+SG15k: {"image_metrics/test/psnr": 26.680780601501464, "image_metrics/test/ssim": 0.781964710354805, "image_metrics/test/lpips": 0.19084888473153114, "image_metrics/test/occupied_psnr": 24.917403125762938, "image_metrics/test/occupied_ssim": 0.7023489028215408, "image_metrics/test/masked_psnr": 20.94344663619995, "image_metrics/test/ma
+SG30k_off: {"image_metrics/test/psnr": 24.898742961883546, "image_metrics/test/ssim": 0.7281222879886627, "image_metrics/test/lpips": 0.18160998970270156, "image_metrics/test/occupied_psnr": 23.24414587020874, "image_metrics/test/occupied_ssim": 0.6118871808052063, "image_metrics/test/masked_psnr": 18.681761264801025, "image_metrics/test/m
+== done 02:43:47

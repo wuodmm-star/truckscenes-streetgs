@@ -6,7 +6,9 @@
 > method breaks: fast-moving vehicles on highways. Oncoming vehicles (scene 4, held-out frames, per-object PSNR) go
 > from 17.2 to 23.7 dB once two point-deletion rules of the density control stop removing the points of vehicles that
 > are seen in only a few frames; all 7 scenes improve. The improved setup also beats BézierGS (ICCV 2025) and
-> SurfaceGS (CVPR 2026 Findings) on oncoming vehicles in a same-data, same-metric comparison.
+> SurfaceGS (CVPR 2026 Findings) on oncoming vehicles in a same-data, same-metric comparison. On an 81-frame window,
+> SplatAD (CVPR 2025, ported to TruckScenes here) beats official StreetGS (+3.6 dB full image) once a seeding issue that
+> made its official setting diverge on this data is fixed, but the improved StreetGS stays best on oncoming vehicles (+2.8 dB).
 
 ![scene 2 decomposition](assets/scene2_decomposition.gif)
 
@@ -20,6 +22,8 @@
 - **找到原因并修复**：StreetGS 的"删点"规则（出框就删、加点结束后只删不加、每 3000 步重置透明度）会误删**只出现几帧的快车**的点。
   改动后，场景 4 迎面来车（测试帧、逐车 PSNR）**17.2 → 23.7**，7 个场景全部变好（见"迎面来车"）
 - **和最新方法同数据、同指标对比**：迎面来车上，改进后的 StreetGS 23.9，高于 SurfaceGS（CVPR 2026 Findings）22.1 和 BézierGS（ICCV 2025）16.4（见"和最新方法对比"）
+- **把 SplatAD（CVPR 2025）接入 TruckScenes 并对比**：找到并修复它的官方设置在这份数据上训练发散的原因（每辆车的初始点太多）。
+  官方对官方，SplatAD 更好（全图 +3.6 dB）；迎面来车上，改进后的 StreetGS 仍然最好（22.9 vs 20.1）（见"和 SplatAD 对比"）
 
 ## 这个项目做了什么
 
@@ -168,7 +172,7 @@ python tools/interp_analysis.py --dir <dir> --runs tr4:004_uniform
    默认 30k 的训练在后半程还有 3 次重置、约 100 轮只删不加。
    - 日志统计：每次重置后的第一轮删点，会一次删掉**所有运动车辆点的 10–24%**。15k 的训练里，迎面车的点从 26.8 万（3.4k 步）降到 13.7 万（14k 步）。
    - 迎面车只出现 3–6 帧，删掉的点很难再长回来。逐 1000 步测的曲线：测试分在 9k 步左右最高，之后下降；训练帧上的分数也一起下降，说明是**被删坏了**，不只是过拟合。
-   - 加点结束后不再删点（新开关 `no_late_prune`）：15k 时 21.42 → 22.12，13k–14k 步的那次大跌消失。但每次重置后的小跌仍在，所以下一个怀疑对象是"重置"本身（见"进行中"）。
+   - 加点结束后不再删点（新开关 `no_late_prune`）：15k 时 21.42 → 22.12，13k–14k 步的那次大跌消失。但每次重置后的小跌仍在，所以下一个怀疑对象是"重置"本身；后来单独检验过，不是主要原因（见"算法改进"第 1 步）。
 3. **训练缩短**（30k → 8k / 5k，其他时间点按比例缩短）：删点的轮数少了。这是总提升的约 80%。
 
 **7 个场景全部变好**（同一套设置：关掉出框就删 + 8k 步；测试帧）：
@@ -196,7 +200,8 @@ python tools/interp_analysis.py --dir <dir> --runs tr4:004_uniform
 |---|---|---|
 | `model.RigidNodes.ctrl.cull_out_of_bound=False` | 官方已有：关掉"出框就删" | 上表所有"关掉出框就删"的实验 |
 | `model.RigidNodes.ctrl.no_late_prune=True`（`model.Background.ctrl.no_late_prune` 同理） | 加点结束后不再删点、不再重置透明度 | 15k 实验 |
-| `model.RigidNodes.ctrl.soft_decay` / `max_growth_frac` / `max_points` | 用"慢慢变淡"代替重置，并限制点数增长 | 进行中 |
+| `model.RigidNodes.ctrl.soft_decay` / `max_growth_frac` / `max_points` | 用"慢慢变淡"代替重置，并限制点数增长 | 算法改进第 1 步（没有效果） |
+| `model.RigidNodes.ctrl.drop_gamma` / `drop_total_steps` | DropGaussian：训练时随机去掉一部分车辆点 | 算法改进第 2 步（进行中） |
 | `ctrl.soft_box`、`ctrl.box_gate` / `gate_cull` | 早期尝试：出框按速度留余量、按离框距离调透明度 | 没有效果，保留以便复现 |
 | 环境变量 `DS_TEST_POSE=own` | 诊断：测试帧直接用标注框的位姿 | 只做诊断，不用于任何报告的成绩 |
 
@@ -230,15 +235,76 @@ python tools/interp_analysis.py --dir <dir> --runs tr4:004_uniform
 
 *场景 4 第 32、144 帧（测试帧）。左：真实照片；中：BézierGS 整段 196 帧训练后的渲染，背景和车都被拉成条纹；右：它的动态车辆层。*
 
-## 进行中：车辆点的密度控制（算法改进）
+## 和 SplatAD 对比（CVPR 2025，同一段 81 帧）
 
-目标：训练足够久，让背景清楚，同时不误删少见快车的点；迎面车超过 5k 的 23.66，冲 25 dB。
-- **第 1 步，进行中，还没有结论**：只对车辆节点，把"每 3000 步重置透明度"换成 Revising Densification
-  （Rota Bulò et al., ECCV 2024，第 3.4–3.5 节）的做法：每次加点后所有透明度减 0.001，删点门槛仍为 0.005；
-  每次新增的点不超过现有的 5%（优先保留梯度大的），总数设上限。单纯关掉重置不可行：车辆点涨到 167 万，8 GB 显存放不下。
-- 筛选在场景 4 第 32–112 帧上做（`scripts/run_window.sh`），筛出有效的改法再回到整段场景确认。每次开跑前做 19 项检查（`scripts/preflight_check.py`）。
-- 文献里的其他候选：3DGS-MCMC（NeurIPS 2024，点不删、只搬家）；按"被看到的画面"评估点的贡献再删（BOGausS 2025）；
-  少视角防过拟合（DropGaussian 2025）。
+SplatAD（Hess et al., CVPR 2025，代码 [neurad-studio](https://github.com/georghess/neurad-studio)）和 StreetGS 同属
+"静态背景 + 跟着 3D 框走的车辆"，但它同时渲染相机和 LiDAR。neurad-studio 不支持 TruckScenes，所以写了数据接入（`other_methods/splatad/`）：
+
+- **同样的数据**：`export_splatad.py` 导出场景 4 第 32–112 帧。图片就是 drivestudio 用的那些（同样缩放到 660×314，存成无损 PNG，
+  真值像素完全一致）；相机位姿和 drivestudio 一致（最大差 1e-13）；时间用真实拍摄时间；6 个 LiDAR 各自保留原始扫描
+  （传感器坐标系 + 每个点自己的时间偏移）；标注框用原始 2 Hz 关键帧，由 SplatAD 自己插值。
+- **LiDAR 型号**：左右两个是 Hesai Pandar64（neurad-studio 已有）；顶部 3 个和后部 1 个没有现成参数，
+  `fit_elev.py` 从点云里拟合出 64 线的俯仰角表（`lidar_tables.json`）。
+- `truckscenes_dataparser.py` + `neurad_truckscenes.patch`（打到 neurad-studio 0d14d8e 上）。`check_splatad_data.py` 检查
+  SplatAD 读进去之后的数据：LiDAR 投到相机是否对齐、框内点的比例、LiDAR 栅格化后的俯仰角范围、传感器速度。
+- **同样的考试和打分**：测试帧相同（第 40–112 帧每 8 帧 1 帧，2 个相机共 20 张）。SplatAD 渲染成 PNG 后，用和 StreetGS
+  完全一样的逐车打分（`make_scorer.py` 生成）。先用 StreetGS 自己的 PNG 渲染验证过：从 PNG 打分和直接从模型打分结果相同（22.90 = 22.90）；
+  全图 PSNR（`fullimg_psnr.py`）和 drivestudio 自己的测试指标也一致（27.40 vs 27.405）。
+
+**SplatAD 官方设置在这份数据上发散：原因和修复**
+- 官方设置（云端 24 GB）初始化出 936 万个高斯点：每辆车最多可以有 200 万个种子点（6 个 LiDAR 的点合在一起，还镜像一份），
+  高速场景 67 辆车，车辆点就有约 700 万，总数超过了 MCMC 的点数上限（500 万）。
+- 约 6k 步开始发散：LiDAR 深度误差（中位数）1.0 → 68，训练 PSNR 26.9 → 17.4；8k 步的模型里 1% 的点被甩到 20 km 以外，56% 的点几乎透明。
+- **单变量实验**：只把"每辆车的种子点上限"设为 5000（和 drivestudio 每辆车的上限 `instance_max_pts` 相同），其余全部官方：
+  不再发散，验证 PSNR 在 2.5k / 5k / 7.5k 步 = 23.71 / 25.93 / 27.28（官方 23.71 / 23.67 / 18.25）。
+- 这个上限是新加的开关 `max_num_seed_points_per_actor`，默认 -1 = 官方行为。下表的 SplatAD 都是"官方 + 这一个改动"。
+
+**场景 4 第 32–112 帧，测试帧，逐车 PSNR**（20 张测试图里的 79 个车辆画面，所有方法同一批车）：
+
+| 方法 | 训练步数 | 全图 PSNR | 迎面（57） | 中速（12） | 同向（10） | 全部车（79） |
+|---|---|---|---|---|---|---|
+| 原版 StreetGS（官方设置） | 30k | 24.90 | 17.64 | 20.71 | 18.03 | 18.29 |
+| StreetGS，关掉"出框就删" | 15k | 26.68 | 19.96 | 22.92 | 19.87 | 20.59 |
+| **改进 StreetGS**（关掉"出框就删"） | 5k | 27.40 | **22.90** | **24.79** | 21.31 | **23.30** |
+| SplatAD（官方 + 每车种子点上限） | 8k | 26.99 | 19.87 | 21.39 | 26.45 | 20.30 |
+| **SplatAD**（官方 + 每车种子点上限） | 30k | **28.53** | 20.10 | 21.79 | **27.57** | 20.57 |
+
+- **官方对官方**：SplatAD 全面更好：全图 +3.6 dB，迎面车 +2.5 dB，同向车 +9.5 dB。
+- **最好对最好**：全图和同向车 SplatAD 最好；**迎面车和中速车，改进后的 StreetGS 仍然最好**（迎面 22.90 vs 20.10）。迎面来车对两个方法都是最难的部分。
+- StreetGS 训练越久越差（5k → 15k → 30k 各项都下降），SplatAD 不会（8k → 30k 全图 +1.5 dB，迎面车基本不变）。
+
+**需要说明的地方**
+- 只是一段 81 帧，迎面车共 21 辆、57 个画面；每个设置只跑了 1 次。
+- StreetGS 5k 的步数是看场景 4 的测试分挑的（见"迎面来车"），对 StreetGS 有利。SplatAD 8k 是排查发散用的那次实验，不是调过的设置。
+- SplatAD 的卷帘快门建模没有打开（`rolling_shutter_time=0`，这次没有估计这些相机的读出时间），可能对它不利。
+- 数据接入是我们自己写的，只做了上面的自查，没有和外部参考对照。
+- 原始数据：`results/window_w32/`（每辆车的 CSV + 汇总 `compare_final.txt`）。
+
+## 算法改进：车辆点的密度控制（进行中）
+
+目标：训练足够久让背景清楚，同时不误删少见快车的点。筛选都在场景 4 第 32–112 帧上做（`scripts/run_window.sh`），
+有效的改法再回到整段场景确认；每次开跑前做 19 项检查（`scripts/preflight_check.py`）。
+下面都是测试帧上迎面车的逐车 PSNR（57 个画面），原始数据在 `results/window_w32/`。
+
+- **第 1 步（完成）：用"慢慢变淡"代替"重置透明度"，没有效果。** 只改车辆节点，按 Revising Densification
+  （Rota Bulò et al., ECCV 2024，第 3.4–3.5 节）：每次加点后所有透明度减 0.001，删点门槛 0.005 不变；每次新增的点不超过现有的 5%
+  （优先保留梯度大的），总数设上限（单纯关掉重置不可行：车辆点涨到 167 万，8 GB 显存放不下）。
+  15k 步：20.00，基准 19.96（5k 是 22.90）。所以"重置透明度是主要原因"这个猜想**不成立**。
+- **这一段上 15k 比 5k 差，是过拟合**：训练帧上的迎面车 15k 更好（28.65 vs 27.72），测试帧上更差。
+- **损失在车辆节点的高斯点本身**：把 5k 和 15k 两个模型的部件互换后再打分：
+
+  | 组合 | 迎面车 |
+  |---|---|
+  | 15k 模型 | 19.96 |
+  | 15k 模型，换上 5k 的车辆位姿 | 20.39 |
+  | 5k 模型，换上 15k 的车辆位姿 | 21.91 |
+  | 15k 的背景 + 5k 的车辆节点 | 22.91 |
+  | 5k 模型 | 22.90 |
+
+  车辆位姿只占 0.4–1 dB，背景几乎没有影响。
+- **第 2 步（进行中）**：只对车辆节点用 DropGaussian（Park et al., CVPR 2025，第 3.2 节）：训练时随机去掉一部分车辆高斯点
+  （比例从 0 线性升到 0.2），其余的透明度按 1/(1−r) 放大，目的是减少少视角下的过拟合。15k、5k 各一组，外加一组加大车辆轨迹平滑权重（0.01 → 0.1）。
+- 文献里的其他候选：3DGS-MCMC（NeurIPS 2024，点不删、只搬家）；按"被看到的画面"评估点的贡献再删（BOGausS 2025）。
 
 ## 复现
 
@@ -270,6 +336,22 @@ TAG=_nooob_8k DS=/path/to/drivestudio bash scripts/run_fast.sh 4 model.RigidNode
 python tools/compare_pinst.py base=results/oncoming/s4_official_30k_test.csv new=<run>/per_instance_test.csv
 ```
 
+SplatAD 对比（neurad-studio 0d14d8e，环境按它的 README 装好；`other_methods/splatad/` 里的 `.sh` 是本地用过的原样）：
+
+```bash
+cd /path/to/neurad-studio && git apply /path/to/other_methods/splatad/neurad_truckscenes.patch
+cp /path/to/other_methods/splatad/truckscenes_dataparser.py nerfstudio/data/dataparsers/
+# 只下载用到的 LiDAR 扫描（HTTP range，不用下载整个 sensordata 压缩包）；导出；拟合 4 个 LiDAR 的俯仰角表
+python -I fetch_lidar_par.py <raw_root> 4 32 112
+python -I export_splatad.py <raw_root> <drivestudio>/data/truckscenes/processed_10Hz/mini/004 <export> 4 32 112 8
+python -I fit_elev.py <export> <export>/lidar_tables.json
+ns-train splatad --pipeline.model.max-num-seed-points-per-actor 5000 truckscenes-data --data <export>
+python render_splatad.py <run>/config.yml <renders>          # 测试帧 → <frame>_<cam>.png
+# 在 drivestudio 里用同一套逐车打分（--cfg 用同一段 StreetGS 窗口实验的 config.yaml）
+python make_scorer.py /path/to/drivestudio && cd /path/to/drivestudio && \
+  python tools/per_instance_from_renders.py --cfg <window run>/config.yaml --renders <renders> --out splatad_test.csv --split test
+```
+
 单场景约 1.5 小时（RTX 4060 8 GB；WSL 内存限制 6 GB + 8 GB swap）。实践中遇到的坑：
 - drivestudio 训练结束后的"全片渲染"会把所有帧放在内存里，高速长场景会耗尽内存 → `run_batch.sh` 里关掉了 `render_full` / `render_novel`，测试指标不受影响。
 - CUDA 11.7 不认识 sm_89（RTX 40 系）→ 用 `TORCH_CUDA_ARCH_LIST=8.6` 编译，可以在 sm_89 上运行。
@@ -283,7 +365,9 @@ addon/patches/   对 drivestudio 的改动（密度控制开关，默认关闭�
 tools/   安装适配器、打补丁、注册数据集、逐车打分与对比、结果汇总、测试帧导出
 scripts/ 环境安装、批量运行、快速实验、开跑前 19 项检查
 other_methods/   BézierGS / SurfaceGS 对比：数据转换、加载补丁、运行与打分脚本（云端 GPU 上用过的原样）
+other_methods/splatad/   SplatAD：TruckScenes 数据导出、neurad-studio 数据接入 + 补丁、LiDAR 俯仰角表、渲染与打分
 results/ 结果表（csv / md）；results/oncoming/ 每辆车的测试帧成绩（上面各表的原始数据）
+results/window_w32/   场景 4 第 32–112 帧：SplatAD 对比、算法改进各步的逐车成绩
 assets/  动图与对比图
 ```
 
@@ -292,9 +376,11 @@ assets/  动图与对比图
 - 方法与训练框架：[drivestudio](https://github.com/ziyc/drivestudio)（MIT, © 2024 Ziyu Chen），
   Street Gaussians（Yan et al., ECCV 2024）。本仓库只包含适配代码、脚本和对 drivestudio 的补丁（diff），不包含 drivestudio 源码。
 - 对比方法：[BézierGS](https://github.com/LogosIntelligenceLab/BezierGS)（ICCV 2025，MIT）、
-  [SurfaceGS](https://github.com/fdge111/SurfaceGS)（CVPR 2026 Findings）。本仓库只包含我们的转换和加载补丁，不包含它们的源码。
+  [SurfaceGS](https://github.com/fdge111/SurfaceGS)（CVPR 2026 Findings）、
+  SplatAD（Hess et al., CVPR 2025；[neurad-studio](https://github.com/georghess/neurad-studio)，Apache-2.0）。
+  本仓库只包含我们的转换和加载补丁、数据接入代码，不包含它们的源码。
 - 密度控制的思路来自 Revising Densification in Gaussian Splatting（Rota Bulò et al., ECCV 2024）和
-  3D Gaussian Splatting as Markov Chain Monte Carlo（Kheradmand et al., NeurIPS 2024）。
+  3D Gaussian Splatting as Markov Chain Monte Carlo（Kheradmand et al., NeurIPS 2024）、DropGaussian（Park et al., CVPR 2025）。
 - 数据：[MAN TruckScenes](https://arxiv.org/abs/2407.07462)，CC BY-NC-SA 4.0（仅限非商业用途）。
   本仓库不包含原始数据；`assets/` 中的图像来源于该数据集及基于其训练的渲染结果，按同一许可（CC BY-NC-SA 4.0）提供。
 - 本仓库代码：MIT（见 [LICENSE](LICENSE)）。

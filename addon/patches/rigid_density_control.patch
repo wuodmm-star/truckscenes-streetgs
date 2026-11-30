@@ -171,16 +171,26 @@
              self.cur_frame - 1 > 0 and self.cur_frame + 1 < self.num_frames
          ):
              _prev_ins_trans = self.instances_trans[self.cur_frame - 1]
-@@ -397,6 +479,8 @@
+@@ -397,6 +479,18 @@
          valid_mask = self.get_pts_valid_mask()
              
          activated_opacities = self.get_opacity * valid_mask.float().unsqueeze(-1)
 +        if self.ctrl_cfg.get("box_gate", False):
 +            activated_opacities = activated_opacities * self.box_gate().unsqueeze(-1)
++        # [drop_gaussian] DropGaussian (Park et al., CVPR 2025, Sec. 3.2 Eq. 4-5): training only, drop a random
++        # fraction r_t = gamma * t / T of the vehicle Gaussians and scale the remaining opacities by 1 / (1 - r_t)
++        _g = float(self.ctrl_cfg.get("drop_gamma", 0.0))
++        if _g > 0 and self.training:
++            _r = _g * min(1.0, self.step / float(self.ctrl_cfg.get("drop_total_steps", 30000)))
++            if _r > 0:
++                _keep = (torch.rand_like(activated_opacities[:, 0]) >= _r).float().unsqueeze(-1)
++                activated_opacities = torch.clamp(activated_opacities * _keep / (1.0 - _r), max=1.0)
++                if self.step % 1000 == 0:
++                    logger.info(f"[drop_gaussian] step {self.step} rate {_r:.3f} kept {int(_keep.sum())}/{len(_keep)}")
          activated_scales = self.get_scaling
          activated_rotations = self.quat_act(world_quats)
          actovated_colors = rgbs
-@@ -457,6 +541,9 @@
+@@ -457,6 +551,9 @@
                  loss_dict["scaling_percentile_reg"] = torch.relu(scale_prod - p).mean() * w
  
          # temporal smooth regularization
@@ -190,7 +200,7 @@
          temporal_smooth_reg = self.reg_cfg.get("temporal_smooth_reg", None)
          if temporal_smooth_reg is not None:
              instance_mask = self.instances_fv[self.cur_frame]
-@@ -497,6 +584,8 @@
+@@ -497,6 +594,8 @@
          self.instances_quats = Parameter(
              torch.zeros(self.num_frames, self.num_instances, 4, device=self.device)
          )

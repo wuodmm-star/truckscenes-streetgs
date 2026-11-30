@@ -2,11 +2,13 @@
 # Window screening run: scene 4, frames 32-112 (81 frames, ~half of the oncoming-vehicle test evidence), 2 front cams,
 # no out-of-box cull (our base), + per-instance eval (test, train). Compare window runs only with window runs.
 # usage: TAG=_x SCHED=15k|8k|5k|smoke run_win.sh <overrides...>   -> run streetgs_2cams_s4_w32_<SCHED><TAG>
+# SCHED=official: official StreetGS (configs/streetgs.yaml defaults: 30k steps, out-of-box cull ON) on the same window
 source ${CONDA_SH:-~/miniforge3/etc/profile.d/conda.sh}; conda activate drivestudio
 DS=${DS:-~/gs/drivestudio}; [ -d /usr/lib/wsl/lib ] && export LD_LIBRARY_PATH=/usr/lib/wsl/lib; export PYTHONPATH=$DS
 OUT_ROOT=${OUT_ROOT:-~/gs/out/drivestudio}; O=$OUT_ROOT/truckscenes; mkdir -p $O/interp_check; L=$O/interp_check; R=streetgs_2cams_s4_w32_${SCHED}${TAG}; P=$L/progress_win.txt
 G=trainer.gaussian_ctrl_general_cfg; RG=model.RigidNodes.ctrl
 case $SCHED in
+  official) SC="";;
   15k)   SC="trainer.optim.num_iters=15000 $G.stop_split_at=7500 $G.stop_screen_size_at=2000 $RG.stop_split_at=10000 $RG.stop_screen_size_at=15000";;
   8k)    SC="trainer.optim.num_iters=8000 $G.stop_split_at=4000 $G.stop_screen_size_at=1000 $RG.stop_split_at=5000 $RG.stop_screen_size_at=8000";;
   5k)    SC="trainer.optim.num_iters=5000 $G.stop_split_at=2500 $G.stop_screen_size_at=600 $RG.stop_split_at=3100 $RG.stop_screen_size_at=5000";;
@@ -14,6 +16,7 @@ case $SCHED in
   *) echo "SCHED?"; exit 2;;
 esac
 WIN="data.start_timestep=32 data.end_timestep=112 $RG.cull_out_of_bound=False"
+[ "$SCHED" = official ] && WIN="data.start_timestep=32 data.end_timestep=112"
 [ -e $O/$R ] && { echo "$(date +%T) $R exists, refusing to overwrite" | tee -a $P; exit 3; }
 cd $DS
 echo "$(date +%T) win $R start: $*" >> $P

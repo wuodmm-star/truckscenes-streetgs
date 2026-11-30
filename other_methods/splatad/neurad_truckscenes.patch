@@ -1,0 +1,102 @@
+diff --git a/nerfstudio/cameras/lidars.py b/nerfstudio/cameras/lidars.py
+index e8444a2..faffcdd 100644
+--- a/nerfstudio/cameras/lidars.py
++++ b/nerfstudio/cameras/lidars.py
+@@ -57,6 +57,11 @@ class LidarType(Enum):
+     VELODYNE128 = auto()
+     PANDAR64 = auto()
+     WOD64 = auto()
++    # [truckscenes] uniform 64-beam lidars, tables fitted from data (env NEURAD_TRUCKSCENES_LIDAR_TABLES)
++    TRUCKSCENES_TOP_FRONT = auto()
++    TRUCKSCENES_TOP_LEFT = auto()
++    TRUCKSCENES_TOP_RIGHT = auto()
++    TRUCKSCENES_REAR = auto()
+ 
+ 
+ LIDAR_MODEL_TO_TYPE = {
+@@ -589,7 +594,18 @@ def intensity_to_rgb(intensities: np.ndarray) -> np.ndarray:  # N -> N x 3
+     return plt.cm.inferno(log_intensities)[:, :3]
+ 
+ 
++def _truckscenes_lidar_table(lidar_type: "LidarType") -> dict:
++    """[truckscenes] elevation table / azimuth resolution of a TRUCKSCENES_* lidar from the fitted JSON."""
++    import json
++
++    path = os.environ.get("NEURAD_TRUCKSCENES_LIDAR_TABLES")
++    assert path, "set NEURAD_TRUCKSCENES_LIDAR_TABLES to the fitted lidar_tables.json"
++    return json.load(open(path))["LIDAR_" + lidar_type.name[len("TRUCKSCENES_"):]]
++
++
+ def get_lidar_elevation_mapping(lidar_type: LidarType) -> dict:
++    if lidar_type.name.startswith("TRUCKSCENES_"):
++        return {i: e for i, e in enumerate(_truckscenes_lidar_table(lidar_type)["elevations"])}
+     if lidar_type == LidarType.VELODYNE16:
+         raise NotImplementedError("No elevation mapping for Velodyne 16")
+     elif lidar_type == LidarType.VELODYNE_HDL32E:
+@@ -607,6 +623,8 @@ def get_lidar_elevation_mapping(lidar_type: LidarType) -> dict:
+ 
+ 
+ def get_lidar_azimuth_resolution(lidar_type: LidarType) -> float:
++    if lidar_type.name.startswith("TRUCKSCENES_"):
++        return float(_truckscenes_lidar_table(lidar_type)["azimuth_resolution"])
+     if lidar_type == LidarType.VELODYNE16:
+         return 0.2
+     elif lidar_type == LidarType.VELODYNE_HDL32E:
+@@ -624,6 +642,8 @@ def get_lidar_azimuth_resolution(lidar_type: LidarType) -> float:
+ 
+ 
+ def get_lidar_relovution_time(lidar_type: LidarType) -> float:
++    if lidar_type.name.startswith("TRUCKSCENES_"):
++        return 0.1
+     if lidar_type == LidarType.VELODYNE16:
+         return 0.1
+     elif lidar_type == LidarType.VELODYNE_HDL32E:
+diff --git a/nerfstudio/configs/dataparser_configs.py b/nerfstudio/configs/dataparser_configs.py
+index 00b5460..cd024ea 100644
+--- a/nerfstudio/configs/dataparser_configs.py
++++ b/nerfstudio/configs/dataparser_configs.py
+@@ -26,6 +26,7 @@ from nerfstudio.data.dataparsers.base_dataparser import DataParserConfig
+ from nerfstudio.data.dataparsers.kittimot_dataparser import KittiMotDataParserConfig
+ from nerfstudio.data.dataparsers.nuscenes_dataparser import NuScenesDataParserConfig
+ from nerfstudio.data.dataparsers.pandaset_dataparser import PandaSetDataParserConfig
++from nerfstudio.data.dataparsers.truckscenes_dataparser import TruckScenesDataParserConfig
+ from nerfstudio.data.dataparsers.zod_dataparser import ZodDataParserConfig
+ from nerfstudio.plugins.registry_dataparser import discover_dataparsers
+ from nerfstudio.utils.rich_utils import CONSOLE
+@@ -36,6 +37,7 @@ dataparsers = {
+     "argoverse2-data": Argoverse2DataParserConfig(),
+     "zod-data": ZodDataParserConfig(),
+     "pandaset-data": PandaSetDataParserConfig(),
++    "truckscenes-data": TruckScenesDataParserConfig(),
+ }
+ 
+ try:
+diff --git a/nerfstudio/models/splatad.py b/nerfstudio/models/splatad.py
+index 033759d..7ad0b2d 100644
+--- a/nerfstudio/models/splatad.py
++++ b/nerfstudio/models/splatad.py
+@@ -211,6 +211,8 @@ class SplatADModelConfig(ADModelConfig):
+     """Initial scale of the gaussians"""
+     max_num_seed_points: int = 2_000_000
+     """Maximum number of seed points to use for initialization. -1 means all seed points are used."""
++    max_num_seed_points_per_actor: int = -1
++    """[truckscenes] Max seed points per dynamic actor (incl. mirrored copies). -1 = official (max_num_seed_points)."""
+     ssim_lambda: float = 0.2
+     """weight of ssim loss"""
+     stop_split_at: int = 15000
+@@ -708,10 +710,13 @@ class SplatADModel(ADModel):
+         if seed_points is None or seed_points.shape[0] == 0:
+             return seed_points
+ 
+-        if self.config.max_num_seed_points > 0 and seed_points.shape[0] > self.config.max_num_seed_points:
++        cap = self.config.max_num_seed_points
++        if is_dynamic and self.config.max_num_seed_points_per_actor > 0:  # [truckscenes] gated, default off
++            cap = self.config.max_num_seed_points_per_actor
++        if cap > 0 and seed_points.shape[0] > cap:
+             n_seed_points = seed_points.shape[0]
+             perm_idx = torch.randperm(n_seed_points)
+-            seed_points = seed_points[perm_idx][: self.config.max_num_seed_points]
++            seed_points = seed_points[perm_idx][:cap]
+         return seed_points
+ 
+     def k_nearest_sklearn(self, x: torch.Tensor, k: int):
