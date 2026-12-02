@@ -1,0 +1,51 @@
+== 2026-12-02 02:15:08 rolling-shutter test: SplatAD 8k, scene 4 window 32-112, 2 front cams, 20 test images, same scorer + GT
+only change vs SA_rs0: dataparser rolling_shutter_time (s); time_to_center_pixel 0; SA_rs0rep = SA_rs0 rerun (noise)
+-- run log
+00:08:10 w32_rs30_8k check == 19 checks, 0 FAIL
+00:49:06 w32_rs30_8k train rc=0
+00:50:03 w32_rs30_8k render rc=0
+00:50:28 w32_rs30_8k pinst rc=0
+00:50:28 w32_rs15_8k start: --max-num-iterations 8001 --pipeline.model.max-num-seed-points-per-actor 5000 | dp: --rolling-shutter-time 0.015
+00:50:43 w32_rs15_8k check == 19 checks, 0 FAIL
+01:31:41 w32_rs15_8k train rc=0
+01:32:36 w32_rs15_8k render rc=0
+01:32:58 w32_rs15_8k pinst rc=0
+01:32:58 w32_rs0rep_8k start: --max-num-iterations 8001 --pipeline.model.max-num-seed-points-per-actor 5000 | dp: --rolling-shutter-time 0.0
+01:33:13 w32_rs0rep_8k check == 19 checks, 0 FAIL
+02:13:50 w32_rs0rep_8k train rc=0
+02:14:45 w32_rs0rep_8k render rc=0
+02:15:08 w32_rs0rep_8k pinst rc=0
+
+-- per-object pooled PSNR (paired object-images; rel = speed relative to the ego truck, m/s), baseline SA_rs0
+79 paired object-images; pooled PSNR (pixel-weighted) per group
+group                  n       SA_rs0    SA_rs0rep      SA_rs15      SA_rs30         SG5k   per-object median gain vs SA_rs0
+same dir, rel<5       10        26.45        25.28        25.29        25.36        21.31   SA_rs0rep: -0.92 (better in 10%); SA_rs15: -1.68 (better in 20%); SA_rs30: -1.08 (better in 20%); SG5k: -5.81 (better in 20%)
+rel 5-25              12        21.39        21.80        22.23        21.42        24.79   SA_rs0rep: +0.01 (better in 50%); SA_rs15: -0.14 (better in 33%); SA_rs30: -0.15 (better in 33%); SG5k: +1.74 (better in 92%)
+oncoming rel>=25      57        19.87        20.15        20.43        20.60        22.90   SA_rs0rep: +0.13 (better in 53%); SA_rs15: +0.18 (better in 58%); SA_rs30: +0.34 (better in 54%); SG5k: +1.66 (better in 77%)
+ALL                   79        20.30        20.60        20.91        20.86        23.30   SA_rs0rep: -0.12 (better in 47%); SA_rs15: -0.00 (better in 49%); SA_rs30: -0.15 (better in 47%); SG5k: +1.40 (better in 72%)
+
+-- full-image PSNR (PNG renders vs drivestudio test GT)
+SA_rs0                       20 images  mean-of-image PSNR  26.99  pooled PSNR  26.72
+SA_rs0rep                    20 images  mean-of-image PSNR  26.69  pooled PSNR  26.41
+SA_rs15                      20 images  mean-of-image PSNR  26.83  pooled PSNR  26.52
+SA_rs30                      20 images  mean-of-image PSNR  26.88  pooled PSNR  26.66
+SG5k                         20 images  mean-of-image PSNR  27.40  pooled PSNR  27.20
+
+-- learned image-time offsets (time_to_center_pixel adjustment, s) and SplatAD train PSNR
+SA_rs0:
+  Train Metrics Dict/psnr                                    0k:21.4 1k:26.7 2k:28.1 3k:27.5 4k:28.5 5k:28.8 6k:27.6 7k:28.6
+  Train Metrics Dict/camera_opt_ttc_pixel_adjustment_0       0k:0.000167 1k:0.000826 2k:0.00123 3k:0.00128 4k:0.00116 5k:0.00107 6k:0.0011 7k:0.00105 8k:0.00111
+  Train Metrics Dict/camera_opt_ttc_pixel_adjustment_1       0k:-1.64e-05 1k:-3.49e-05 2k:1.94e-05 3k:-1.55e-05 4k:0.00013 5k:0.00016 6k:0.000356 7k:0.000421 8k:0.000317
+SA_rs0rep:
+  Train Metrics Dict/psnr                                    0k:21.4 1k:26.5 2k:28.5 3k:27.6 4k:28.5 5k:28.9 6k:27.5 7k:28.6
+  Train Metrics Dict/camera_opt_ttc_pixel_adjustment_0       0k:0.000172 1k:0.00071 2k:0.00131 3k:0.00126 4k:0.00106 5k:0.00118 6k:0.00111 7k:0.00106 8k:0.000939
+  Train Metrics Dict/camera_opt_ttc_pixel_adjustment_1       0k:-3.06e-05 1k:-6.37e-05 2k:2.5e-05 3k:-0.000104 4k:7.84e-05 5k:0.000108 6k:0.000291 7k:0.000343 8k:0.0002
+SA_rs15:
+  Train Metrics Dict/psnr                                    0k:21.5 1k:27 2k:28.3 3k:27.7 4k:28.5 5k:29.1 6k:27.7 7k:28.5
+  Train Metrics Dict/camera_opt_ttc_pixel_adjustment_0       0k:0.000167 1k:0.000698 2k:0.000803 3k:0.00101 4k:0.00102 5k:0.00106 6k:0.000905 7k:0.000892 8k:0.0012
+  Train Metrics Dict/camera_opt_ttc_pixel_adjustment_1       0k:-5.84e-05 1k:-0.000278 2k:-0.000347 3k:-0.000335 4k:-0.000256 5k:-0.000221 6k:-6.79e-05 7k:-8.76e-05 8k:-0.000153
+SA_rs30:
+  Train Metrics Dict/psnr                                    0k:21.3 1k:26.6 2k:28.4 3k:27.6 4k:28.3 5k:28.9 6k:27.7 7k:28.4
+  Train Metrics Dict/camera_opt_ttc_pixel_adjustment_0       0k:0.000165 1k:0.000802 2k:0.00133 3k:0.0017 4k:0.00161 5k:0.00158 6k:0.00144 7k:0.00143 8k:0.00156
+  Train Metrics Dict/camera_opt_ttc_pixel_adjustment_1       0k:-9.12e-05 1k:-0.000173 2k:-0.000157 3k:3.91e-05 4k:8.72e-05 5k:0.000178 6k:0.000394 7k:0.000409 8k:0.000184
+== done 02:15:42

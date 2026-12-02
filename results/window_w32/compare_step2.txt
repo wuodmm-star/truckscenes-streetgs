@@ -1,0 +1,26 @@
+== 2026-12-02 00:06:57 step 2 comparison: scene 4 window 32-112, 2 front cams, 20 test images, same scorer
+23:24:29 win streetgs_2cams_s4_w32_5k_dropgauss train rc=0
+23:25:05 win streetgs_2cams_s4_w32_5k_dropgauss pinst test rc=0
+23:25:48 win streetgs_2cams_s4_w32_5k_dropgauss pinst train rc=0
+23:25:49 win streetgs_2cams_s4_w32_15k_smooth10 start: model.RigidNodes.reg.temporal_smooth_reg.trans.w=0.1
+00:05:44 win streetgs_2cams_s4_w32_15k_smooth10 train rc=0
+00:06:18 win streetgs_2cams_s4_w32_15k_smooth10 pinst test rc=0
+00:06:56 win streetgs_2cams_s4_w32_15k_smooth10 pinst train rc=0
+00:06:56 queue_win2 done
+
+-- per-object pooled PSNR (paired), baseline = SG5k_base
+79 paired object-images; pooled PSNR (pixel-weighted) per group
+group                  n    SG5k_base   SG15k_base SG15k_dropgauss SG5k_dropgauss SG15k_smooth10        SA30k   per-object median gain vs SG5k_base
+same dir, rel<5       10        21.31        19.87        19.98        21.24        20.38        27.57   SG15k_base: -1.06 (better in 20%); SG15k_dropgauss: -1.09 (better in 10%); SG5k_dropgauss: +0.03 (better in 50%); SG15k_smooth10: -0.68 (better in 30%); SA30k: +5.79 (better in 100%)
+rel 5-25              12        24.79        22.92        22.55        24.66        22.93        21.79   SG15k_base: -2.43 (better in 17%); SG15k_dropgauss: -3.04 (better in 8%); SG5k_dropgauss: -0.11 (better in 33%); SG15k_smooth10: -2.15 (better in 17%); SA30k: -0.78 (better in 50%)
+oncoming rel>=25      57        22.90        19.96        19.98        22.78        19.98        20.10   SG15k_base: -3.56 (better in 7%); SG15k_dropgauss: -3.62 (better in 9%); SG5k_dropgauss: -0.09 (better in 44%); SG15k_smooth10: -2.98 (better in 12%); SA30k: -1.99 (better in 23%)
+ALL                   79        23.30        20.59        20.54        23.18        20.61        20.57   SG15k_base: -2.53 (better in 10%); SG15k_dropgauss: -2.80 (better in 9%); SG5k_dropgauss: -0.04 (better in 43%); SG15k_smooth10: -2.26 (better in 15%); SA30k: -1.38 (better in 37%)
+
+-- full-image test PSNR / SSIM / LPIPS (drivestudio own metrics)
+SG5k_base         27.41 / 0.804 / 0.215  vehicle 23.45
+SG15k_base        26.68 / 0.782 / 0.191  vehicle 20.94
+SG15k_dropgauss   26.59 / 0.781 / 0.193  vehicle 20.89
+SG5k_dropgauss    27.40 / 0.804 / 0.214  vehicle 23.39
+SG15k_smooth10    26.62 / 0.782 / 0.191  vehicle 21.17
+SA30k full-image 28.53 (PNG renders, same GT; see compare_final.txt)
+== done 00:06:57

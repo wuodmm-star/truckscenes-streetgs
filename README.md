@@ -132,7 +132,8 @@
      所以问题不在"没见过的时刻车辆放在哪"（第 1、2 条只影响位置，已排除）。
    - 另外，所有场景从训练帧到测试帧都掉 3–8 dB，最大的是没有运动目标的场景 0：这是与车速无关的普遍泛化问题。
 4. **原因已定位（见下一节）**：快车只在少数几帧里出现，StreetGS 的密度控制（删点、重置透明度）会把这些车的点误删，
-   而训练越久删得越多。当时列出的其他候选（运动模糊、卷帘快门、远处车辆像素少）没有再单独验证。
+   而训练越久删得越多。当时列出的其他候选中，卷帘快门后来在 SplatAD 上测过，迎面车最多好约 0.6 dB，不能确定有效（见"卷帘快门测试"）；
+   运动模糊和远处车辆像素少没有再单独验证。
 
 复现第 2、3 条（drivestudio 根目录，drivestudio 环境）：
 
@@ -201,7 +202,7 @@ python tools/interp_analysis.py --dir <dir> --runs tr4:004_uniform
 | `model.RigidNodes.ctrl.cull_out_of_bound=False` | 官方已有：关掉"出框就删" | 上表所有"关掉出框就删"的实验 |
 | `model.RigidNodes.ctrl.no_late_prune=True`（`model.Background.ctrl.no_late_prune` 同理） | 加点结束后不再删点、不再重置透明度 | 15k 实验 |
 | `model.RigidNodes.ctrl.soft_decay` / `max_growth_frac` / `max_points` | 用"慢慢变淡"代替重置，并限制点数增长 | 算法改进第 1 步（没有效果） |
-| `model.RigidNodes.ctrl.drop_gamma` / `drop_total_steps` | DropGaussian：训练时随机去掉一部分车辆点 | 算法改进第 2 步（进行中） |
+| `model.RigidNodes.ctrl.drop_gamma` / `drop_total_steps` | DropGaussian：训练时随机去掉一部分车辆点 | 算法改进第 2 步（没有效果） |
 | `ctrl.soft_box`、`ctrl.box_gate` / `gate_cull` | 早期尝试：出框按速度留余量、按离框距离调透明度 | 没有效果，保留以便复现 |
 | 环境变量 `DS_TEST_POSE=own` | 诊断：测试帧直接用标注框的位姿 | 只做诊断，不用于任何报告的成绩 |
 
@@ -274,13 +275,39 @@ SplatAD（Hess et al., CVPR 2025，代码 [neurad-studio](https://github.com/geo
 - StreetGS 训练越久越差（5k → 15k → 30k 各项都下降），SplatAD 不会（8k → 30k 全图 +1.5 dB，迎面车基本不变）。
 
 **需要说明的地方**
-- 只是一段 81 帧，迎面车共 21 辆、57 个画面；每个设置只跑了 1 次。
+- 只是一段 81 帧，迎面车共 21 辆、57 个画面；每个设置只跑了 1 次。SplatAD 8k 用同样设置重跑过一次：
+  迎面车差 0.3 dB，同向车差 1.2 dB，全图差 0.3 dB（见下面的卷帘快门测试），比这更小的差别不能算数。
 - StreetGS 5k 的步数是看场景 4 的测试分挑的（见"迎面来车"），对 StreetGS 有利。SplatAD 8k 是排查发散用的那次实验，不是调过的设置。
-- SplatAD 的卷帘快门建模没有打开（`rolling_shutter_time=0`，这次没有估计这些相机的读出时间），可能对它不利。
+- 上表的 SplatAD 没有打开卷帘快门建模（`rolling_shutter_time=0`）。打开后的测试见下面：迎面车最多好 0.6 dB，上面的结论不变。
 - 数据接入是我们自己写的，只做了上面的自查，没有和外部参考对照。
 - 原始数据：`results/window_w32/`（每辆车的 CSV + 汇总 `compare_final.txt`）。
 
-## 算法改进：车辆点的密度控制（进行中）
+**卷帘快门测试**
+
+SplatAD 可以对卷帘快门建模：一张图从上到下逐行曝光，每一行用自己的时刻去渲染。高速迎面来车可能因此被拍斜，
+所以测试了打开后迎面车能不能变好。这些相机的读出时间没有公开，所以试了 0、15、30 ms 三个值。
+- 只改数据接入里的 `rolling_shutter_time`，其余和上表的 SplatAD 8k 完全一样。每次开跑前用 `check_rs_run.py`
+  对照基准的 config 做 19 项检查，包括代码没改、config 只差这一项、数据没变。
+- 0 ms 用同样设置再跑一次，看重跑本身会差多少（噪声）。脚本是 `other_methods/splatad/queue_rs.sh`。
+
+| 读出时间 | 全图 PSNR | 迎面（57） | 中速（12） | 同向（10） | 全部车（79） |
+|---|---|---|---|---|---|
+| 0（上表的 SplatAD 8k） | 26.99 | 19.87 | 21.39 | 26.45 | 20.30 |
+| 0（同样设置重跑） | 26.69 | 20.15 | 21.80 | 25.28 | 20.60 |
+| 15 ms | 26.83 | 20.43 | 22.23 | 25.29 | 20.91 |
+| 30 ms | 26.88 | 20.60 | 21.42 | 25.36 | 20.86 |
+
+- **噪声**：同样设置重跑，迎面车差 0.3 dB，同向车差 1.2 dB（同向车只有 10 个画面），全图差 0.3 dB。
+- **迎面车**：随读出时间上升（两次 0 ms 平均 20.01 → 15 ms 20.43 → 30 ms 20.60），30 ms 比平均高约 0.6 dB，
+  但只有噪声的两倍左右；逐车看，30 ms 只在 54% 的画面上更好（重跑的 0 ms 也有 53%）。
+  所以**卷帘快门可能有一点帮助（不超过约 0.6 dB），但不能确定**。
+- 全图和同向车没有变化（都在噪声范围内）。
+- 打开后迎面车仍比改进 StreetGS 的 22.90 低 2.3 dB。所以卷帘快门**不是** SplatAD 在迎面车上差的主要原因。
+- 可能的原因（没有验证）：卷帘快门主要让**横向移动**的物体变斜。迎面车主要沿视线方向靠近，在画面里横向移动不多，
+  而且图片缩小到了 660×314。
+- 原始数据：`results/window_w32/compare_rs.txt` 和 `splatad_8k_rs*_test.csv`。
+
+## 算法改进：车辆点的密度控制（第 1、2 步都没有效果）
 
 目标：训练足够久让背景清楚，同时不误删少见快车的点。筛选都在场景 4 第 32–112 帧上做（`scripts/run_window.sh`），
 有效的改法再回到整段场景确认；每次开跑前做 19 项检查（`scripts/preflight_check.py`）。
@@ -302,8 +329,20 @@ SplatAD（Hess et al., CVPR 2025，代码 [neurad-studio](https://github.com/geo
   | 5k 模型 | 22.90 |
 
   车辆位姿只占 0.4–1 dB，背景几乎没有影响。
-- **第 2 步（进行中）**：只对车辆节点用 DropGaussian（Park et al., CVPR 2025，第 3.2 节）：训练时随机去掉一部分车辆高斯点
-  （比例从 0 线性升到 0.2），其余的透明度按 1/(1−r) 放大，目的是减少少视角下的过拟合。15k、5k 各一组，外加一组加大车辆轨迹平滑权重（0.01 → 0.1）。
+- **第 2 步（完成）：DropGaussian 和加大轨迹平滑，都没有效果。** 只对车辆节点用 DropGaussian（Park et al., CVPR 2025，第 3.2 节）：
+  训练时随机去掉一部分车辆高斯点（比例从 0 线性升到 0.2），其余的透明度按 1/(1−r) 放大，目的是减少少视角下的过拟合。
+  另一组加大车辆轨迹平滑的权重（官方开关 `model.RigidNodes.reg.temporal_smooth_reg.trans.w`，0.01 → 0.1）。
+
+  | 设置 | 迎面车 | 全图 PSNR |
+  |---|---|---|
+  | 15k 基准 | 19.96 | 26.68 |
+  | 15k + DropGaussian | 19.98 | 26.59 |
+  | 15k + 轨迹平滑 ×10 | 19.98 | 26.62 |
+  | 5k 基准 | 22.90 | 27.40 |
+  | 5k + DropGaussian | 22.78 | 27.40 |
+
+  这两种通用的防过拟合办法都没有找回 15k 比 5k 少的 3 dB。到目前为止，在 StreetGS 上最有效的办法还是少训练（5k）。
+  汇总：`results/window_w32/compare_step2.txt`。
 - 文献里的其他候选：3DGS-MCMC（NeurIPS 2024，点不删、只搬家）；按"被看到的画面"评估点的贡献再删（BOGausS 2025）。
 
 ## 复现
@@ -350,6 +389,10 @@ python render_splatad.py <run>/config.yml <renders>          # 测试帧 → <fr
 # 在 drivestudio 里用同一套逐车打分（--cfg 用同一段 StreetGS 窗口实验的 config.yaml）
 python make_scorer.py /path/to/drivestudio && cd /path/to/drivestudio && \
   python tools/per_instance_from_renders.py --cfg <window run>/config.yaml --renders <renders> --out splatad_test.csv --split test
+# 卷帘快门测试：数据接入的参数放在最后，读出时间单位是秒（queue_rs.sh 依次跑 30 ms、15 ms、0 ms 重跑）
+ns-train splatad --max-num-iterations 8001 --pipeline.model.max-num-seed-points-per-actor 5000 \
+  truckscenes-data --data <export> --rolling-shutter-time 0.03
+python check_rs_run.py <run>/config.yml <baseline run>/config.yml 0.03 /path/to/neurad-studio <export>   # 19 项检查
 ```
 
 单场景约 1.5 小时（RTX 4060 8 GB；WSL 内存限制 6 GB + 8 GB swap）。实践中遇到的坑：
@@ -365,9 +408,9 @@ addon/patches/   对 drivestudio 的改动（密度控制开关，默认关闭�
 tools/   安装适配器、打补丁、注册数据集、逐车打分与对比、结果汇总、测试帧导出
 scripts/ 环境安装、批量运行、快速实验、开跑前 19 项检查
 other_methods/   BézierGS / SurfaceGS 对比：数据转换、加载补丁、运行与打分脚本（云端 GPU 上用过的原样）
-other_methods/splatad/   SplatAD：TruckScenes 数据导出、neurad-studio 数据接入 + 补丁、LiDAR 俯仰角表、渲染与打分
+other_methods/splatad/   SplatAD：TruckScenes 数据导出、neurad-studio 数据接入 + 补丁、LiDAR 俯仰角表、渲染与打分、卷帘快门测试
 results/ 结果表（csv / md）；results/oncoming/ 每辆车的测试帧成绩（上面各表的原始数据）
-results/window_w32/   场景 4 第 32–112 帧：SplatAD 对比、算法改进各步的逐车成绩
+results/window_w32/   场景 4 第 32–112 帧：SplatAD 对比、卷帘快门测试、算法改进各步的逐车成绩
 assets/  动图与对比图
 ```
 
