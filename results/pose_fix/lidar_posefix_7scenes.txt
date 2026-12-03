@@ -1,0 +1,64 @@
+scene 4: frames 0..195; static map consistency gap 2 / 5 / 10 frames (cm)
+  dataset poses        : 8.59 / 19.51 / 34.86
+    pitch scan gap 2: -4.00:15.5 -3.50:12.5 -3.00:9.7 -2.50:7.1 -2.00:5.0 -1.50:3.8 -1.00:3.8 -0.50:5.3 +0.00:7.6 +0.50:10.3 +1.00:13.2 +1.50:16.1 +2.00:19.0 +2.50:21.9 +3.00:24.9 +3.50:27.8 +4.00:30.8
+    pitch scan gap 5: -2.00:11.4 -1.75:9.0 -1.50:7.3 -1.25:6.9 -1.00:7.7
+    pitch scan gap 10: -1.55:11.0 -1.45:9.6 -1.35:8.9 -1.25:8.9 -1.15:9.4 -1.05:10.5 -0.95:12.1
+  constant pitch -1.25° : 3.82 / 6.31 / 8.45
+  per-frame LiDAR fit  : 1.85 / 2.01 / 2.22
+  correction on top of the constant: rot rms [0.192, 0.371, 0.247] deg (world axes), translation rms [58.3, 49.4, 13.5] cm, frame-to-frame rot std [0.074, 0.058, 0.014] deg
+scene 4 rc=0
+scene 3: frames 0..195; static map consistency gap 2 / 5 / 10 frames (cm)
+  dataset poses        : 5.24 / 11.76 / 21.58
+    pitch scan gap 2: -4.00:27.0 -3.50:23.0 -3.00:19.1 -2.50:15.1 -2.00:11.3 -1.50:7.6 -1.00:4.3 -0.50:3.3 +0.00:5.7 +0.50:9.5 +1.00:13.5 +1.50:17.6 +2.00:21.6 +2.50:25.7 +3.00:29.7 +3.50:33.7 +4.00:37.4
+    pitch scan gap 5: -1.00:9.5 -0.75:6.0 -0.50:5.3 -0.25:8.3 +0.00:12.9
+    pitch scan gap 10: -0.80:11.0 -0.70:7.8 -0.60:5.6 -0.50:5.6 -0.40:8.0 -0.30:11.6 -0.20:15.6
+  constant pitch -0.50° : 3.05 / 4.93 / 5.93
+  per-frame LiDAR fit  : 1.91 / 2.25 / 2.28
+  correction on top of the constant: rot rms [0.106, 0.081, 1.188] deg (world axes), translation rms [22.3, 133.6, 52.2] cm, frame-to-frame rot std [0.034, 0.052, 0.042] deg
+scene 3 rc=0
+scene 8: frames 0..195; static map consistency gap 2 / 5 / 10 frames (cm)
+  dataset poses        : 6.18 / 14.91 / 27.84
+    pitch scan gap 2: -4.00:15.4 -3.50:14.3 -3.00:13.1 -2.50:12.0 -2.00:10.9 -1.50:9.8 -1.00:8.7 -0.50:7.6 +0.00:6.6 +0.50:5.5 +1.00:4.5 +1.50:3.7 +2.00:3.1 +2.50:2.7 +3.00:2.8 +3.50:3.1 +4.00:3.6
+    pitch scan gap 5: +2.00:6.2 +2.25:5.6 +2.50:5.3 +2.75:5.3 +3.00:5.5
+    pitch scan gap 10: +2.45:8.9 +2.55:8.8 +2.65:8.7 +2.75:8.8 +2.85:8.9 +2.95:9.2 +3.05:9.5
+  constant pitch +2.65° : 2.54 / 5.02 / 8.63
+  per-frame LiDAR fit  : 1.47 / 1.57 / 1.79
+  correction on top of the constant: rot rms [3.593, 4.918, 0.128] deg (world axes), translation rms [56.2, 21.0, 15.5] cm, frame-to-frame rot std [0.049, 0.042, 0.009] deg
+scene 8 rc=0
+scene 6: frames 0..195; static map consistency gap 2 / 5 / 10 frames (cm)
+  dataset poses        : 5.49 / 11.85 / 20.10
+    pitch scan gap 2: -4.00:13.4 -3.50:12.3 -3.00:11.1 -2.50:10.0 -2.00:8.9 -1.50:7.9 -1.00:6.9 -0.50:6.1 +0.00:5.3 +0.50:4.8 +1.00:4.4 +1.50:4.2 +2.00:4.3 +2.50:4.5 +3.00:4.9 +3.50:5.5 +4.00:6.3
+    pitch scan gap 5: +1.00:9.8 +1.25:9.6 +1.50:9.6 +1.75:9.7 +2.00:9.9
+    pitch scan gap 10: +1.20:13.8 +1.30:13.7 +1.40:13.5 +1.50:13.4 +1.60:13.3 +1.70:13.2 +1.80:13.2
+  constant pitch +1.70° : 4.52 / 8.61 / 12.87
+  per-frame LiDAR fit  : 1.59 / 1.76 / 1.95
+  correction on top of the constant: rot rms [0.886, 0.17, 0.036] deg (world axes), translation rms [34.1, 9.0, 74.2] cm, frame-to-frame rot std [0.12, 0.061, 0.01] deg
+scene 6 rc=0
+scene 9: frames 0..195; static map consistency gap 2 / 5 / 10 frames (cm)
+  dataset poses        : 8.14 / 15.35 / 17.86
+    pitch scan gap 2: -4.00:8.9 -3.50:8.7 -3.00:8.5 -2.50:8.4 -2.00:8.3 -1.50:8.3 -1.00:8.4 -0.50:8.6 +0.00:8.8 +0.50:9.0 +1.00:9.3 +1.50:9.7 +2.00:10.0 +2.50:10.4 +3.00:10.8 +3.50:11.3 +4.00:11.8
+    pitch scan gap 5: -2.50:15.2 -2.25:15.1 -2.00:15.0 -1.75:15.0 -1.50:14.9
+    pitch scan gap 10: -1.80:19.8 -1.70:19.8 -1.60:19.7 -1.50:19.5 -1.40:19.4 -1.30:19.3 -1.20:19.2
+  constant pitch -1.20° : 8.07 / 15.06 / 19.58
+  per-frame LiDAR fit  : 2.02 / 2.24 / 2.54
+  correction on top of the constant: rot rms [2.495, 3.407, 0.402] deg (world axes), translation rms [24.9, 17.9, 111.6] cm, frame-to-frame rot std [0.233, 0.227, 0.045] deg
+scene 9 rc=0
+scene 2: frames 0..195; static map consistency gap 2 / 5 / 10 frames (cm)
+  dataset poses        : 4.70 / 8.34 / 11.55
+    pitch scan gap 2: -4.00:9.3 -3.50:8.5 -3.00:7.8 -2.50:7.2 -2.00:6.6 -1.50:6.3 -1.00:5.9 -0.50:5.7 +0.00:5.6 +0.50:5.7 +1.00:5.9 +1.50:6.3 +2.00:6.7 +2.50:7.2 +3.00:7.8 +3.50:8.5 +4.00:9.1
+    pitch scan gap 5: -0.50:7.9 -0.25:7.7 +0.00:7.7 +0.25:7.8 +0.50:8.0
+    pitch scan gap 10: -0.30:10.8 -0.20:10.8 -0.10:10.7 +0.00:10.7 +0.10:10.7 +0.20:10.7 +0.30:10.9
+  constant pitch -0.10° : 4.69 / 8.29 / 11.43
+  per-frame LiDAR fit  : 1.55 / 1.74 / 1.98
+  correction on top of the constant: rot rms [2.582, 2.106, 0.145] deg (world axes), translation rms [5.1, 22.1, 328.7] cm, frame-to-frame rot std [0.138, 0.162, 0.012] deg
+scene 2 rc=0
+scene 0: frames 0..195; static map consistency gap 2 / 5 / 10 frames (cm)
+  dataset poses        : 4.02 / 7.17 / 9.69
+    pitch scan gap 2: -4.00:4.4 -3.50:4.2 -3.00:4.0 -2.50:3.9 -2.00:3.7 -1.50:3.7 -1.00:3.6 -0.50:3.6 +0.00:3.6 +0.50:3.7 +1.00:3.7 +1.50:3.9 +2.00:4.0 +2.50:4.2 +3.00:4.4 +3.50:4.7 +4.00:5.0
+    pitch scan gap 5: -0.50:6.7 -0.25:6.7 +0.00:6.8 +0.25:6.9 +0.50:7.0
+    pitch scan gap 10: -0.80:8.8 -0.70:8.8 -0.60:8.8 -0.50:8.9 -0.40:9.0 -0.30:9.1 -0.20:9.1
+  constant pitch -0.80° : 3.98 / 6.95 / 9.21
+  per-frame LiDAR fit  : 1.39 / 1.61 / 1.79
+  correction on top of the constant: rot rms [0.876, 2.039, 0.225] deg (world axes), translation rms [48.5, 20.5, 30.6] cm, frame-to-frame rot std [0.131, 0.151, 0.013] deg
+scene 0 rc=0
+ALL DONE

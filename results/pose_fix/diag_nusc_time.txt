@@ -1,0 +1,19 @@
+how drivestudio picks images for a 10 Hz frame: nearest in time (see nuscenes_preprocess). Time offsets below = image timestamp minus the frame's LiDAR timestamp (ms)
+
+scene 5: 196 frames
+  CAM_FRONT        offset to the uniform frame time: mean   -5.1 ms, std 25.6, |max| 64.9 ms
+  CAM_FRONT_LEFT   offset to the uniform frame time: mean  -13.2 ms, std 25.1, |max| 47.2 ms
+  CAM_FRONT_RIGHT  offset to the uniform frame time: mean   +1.2 ms, std 25.8, |max| 77.3 ms
+  objects moving  1- 5 m/s ( 1009 frames): pose-vs-image error (m) per camera front / left / right: 0.04 (p90 0.07) / 0.04 (p90 0.08) / 0.05 (p90 0.09)
+  objects moving  5-10 m/s (  358 frames): pose-vs-image error (m) per camera front / left / right: 0.18 (p90 0.33) / 0.16 (p90 0.39) / 0.19 (p90 0.26)
+  objects moving 10-15 m/s (  925 frames): pose-vs-image error (m) per camera front / left / right: 0.30 (p90 0.51) / 0.27 (p90 0.62) / 0.32 (p90 0.40)
+  objects moving 15-40 m/s (  367 frames): pose-vs-image error (m) per camera front / left / right: 0.38 (p90 0.62) / 0.35 (p90 0.73) / 0.40 (p90 0.48)
+
+scene 7: 201 frames
+  CAM_FRONT        offset to the uniform frame time: mean   -5.1 ms, std 25.5, |max| 45.7 ms
+  CAM_FRONT_LEFT   offset to the uniform frame time: mean  -10.3 ms, std 26.7, |max| 57.3 ms
+  CAM_FRONT_RIGHT  offset to the uniform frame time: mean   +0.0 ms, std 26.2, |max| 87.3 ms
+  objects moving  1- 5 m/s (   91 frames): pose-vs-image error (m) per camera front / left / right: 0.10 (p90 0.17) / 0.10 (p90 0.20) / 0.10 (p90 0.13)
+  objects moving  5-10 m/s ( 1253 frames): pose-vs-image error (m) per camera front / left / right: 0.18 (p90 0.32) / 0.18 (p90 0.38) / 0.19 (p90 0.26)
+  objects moving 10-15 m/s ( 1317 frames): pose-vs-image error (m) per camera front / left / right: 0.28 (p90 0.48) / 0.27 (p90 0.57) / 0.31 (p90 0.40)
+  objects moving 15-40 m/s (  432 frames): pose-vs-image error (m) per camera front / left / right: 0.40 (p90 0.65) / 0.38 (p90 0.78) / 0.43 (p90 0.56)

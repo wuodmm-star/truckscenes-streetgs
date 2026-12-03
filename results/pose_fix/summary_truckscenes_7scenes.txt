@@ -1,0 +1,70 @@
+== 2026-12-03 08:53:54 7 scenes, full length, 2 front cams, 8k, no out-of-box cull, seed 0
+old  = earlier runs, dataset poses, camera optimisation ON (drivestudio default), test cameras uncorrected
+cam0 = dataset poses, camera optimisation OFF ; licp = LiDAR-refined poses (test-frame LiDAR not used), camera optimisation OFF
+object regions and pixels of the original data for all three
+
+######## scene 4
+221 paired object-images; pooled PSNR (pixel-weighted) per group
+group                  n          old         cam0         licp   per-object median gain vs old
+same dir, rel<5       34        20.78        21.36        28.38   cam0: +0.79 (better in 82%); licp: +7.64 (better in 97%)
+rel 5-25              67        24.43        26.00        26.53   cam0: +1.80 (better in 76%); licp: +3.70 (better in 88%)
+oncoming rel>=25     120        23.27        24.32        24.39   cam0: +1.90 (better in 88%); licp: +3.02 (better in 91%)
+ALL                  221        23.50        24.65        25.01   cam0: +1.67 (better in 84%); licp: +4.07 (better in 91%)
+cam0                         48 images  mean-of-image PSNR  27.65  pooled PSNR  27.45
+licp                         48 images  mean-of-image PSNR  29.74  pooled PSNR  29.52
+
+######## scene 3
+145 paired object-images; pooled PSNR (pixel-weighted) per group
+group                  n          old         cam0         licp   per-object median gain vs old
+same dir, rel<5       26        24.46        26.62        27.36   cam0: +1.80 (better in 96%); licp: +4.31 (better in 100%)
+rel 5-25              44        22.81        25.59        25.89   cam0: +2.77 (better in 89%); licp: +3.10 (better in 91%)
+oncoming rel>=25      75        22.58        24.02        24.72   cam0: +2.02 (better in 89%); licp: +3.23 (better in 92%)
+ALL                  145        22.89        24.85        25.43   cam0: +2.09 (better in 90%); licp: +3.37 (better in 93%)
+cam0                         48 images  mean-of-image PSNR  27.20  pooled PSNR  26.91
+licp                         48 images  mean-of-image PSNR  28.00  pooled PSNR  27.72
+
+######## scene 8
+318 paired object-images; pooled PSNR (pixel-weighted) per group
+group                  n          old         cam0         licp   per-object median gain vs old
+same dir, rel<5      271        27.01        27.73        27.74   cam0: +0.47 (better in 77%); licp: +0.58 (better in 74%)
+rel 5-25               4        23.03        23.23        23.42   cam0: +0.44 (better in 75%); licp: +0.83 (better in 100%)
+oncoming rel>=25      43        24.43        24.97        25.03   cam0: +0.40 (better in 60%); licp: +0.75 (better in 67%)
+ALL                  318        26.77        27.46        27.48   cam0: +0.46 (better in 75%); licp: +0.59 (better in 73%)
+cam0                         48 images  mean-of-image PSNR  32.08  pooled PSNR  31.90
+licp                         48 images  mean-of-image PSNR  33.22  pooled PSNR  32.96
+
+######## scene 6
+320 paired object-images; pooled PSNR (pixel-weighted) per group
+group                  n          old         cam0         licp   per-object median gain vs old
+same dir, rel<5       38        23.78        25.65        26.66   cam0: +1.52 (better in 68%); licp: +2.36 (better in 82%)
+rel 5-25             282        23.33        26.35        27.30   cam0: +2.38 (better in 88%); licp: +3.82 (better in 91%)
+ALL                  320        23.35        26.31        27.26   cam0: +2.23 (better in 85%); licp: +3.72 (better in 90%)
+cam0                         48 images  mean-of-image PSNR  24.29  pooled PSNR  23.37
+licp                         48 images  mean-of-image PSNR  27.55  pooled PSNR  26.59
+
+######## scene 9
+347 paired object-images; pooled PSNR (pixel-weighted) per group
+group                  n          old         cam0         licp   per-object median gain vs old
+same dir, rel<5      130        20.51        22.07        23.30   cam0: +1.05 (better in 82%); licp: +2.83 (better in 92%)
+rel 5-25             217        21.80        22.84        24.64   cam0: +0.70 (better in 73%); licp: +2.84 (better in 91%)
+ALL                  347        21.32        22.56        24.14   cam0: +0.87 (better in 76%); licp: +2.84 (better in 91%)
+cam0                         48 images  mean-of-image PSNR  25.58  pooled PSNR  25.29
+licp                         48 images  mean-of-image PSNR  28.33  pooled PSNR  27.75
+
+######## scene 2
+160 paired object-images; pooled PSNR (pixel-weighted) per group
+group                  n          old         cam0         licp   per-object median gain vs old
+same dir, rel<5       70        26.21        28.40        29.72   cam0: +1.38 (better in 87%); licp: +3.01 (better in 91%)
+rel 5-25              90        21.17        23.02        23.54   cam0: +1.38 (better in 77%); licp: +2.83 (better in 83%)
+ALL                  160        23.29        25.24        25.96   cam0: +1.38 (better in 81%); licp: +2.94 (better in 87%)
+cam0                         48 images  mean-of-image PSNR  24.66  pooled PSNR  23.93
+licp                         48 images  mean-of-image PSNR  28.03  pooled PSNR  27.45
+
+######## scene 0
+204 paired object-images; pooled PSNR (pixel-weighted) per group
+group                  n          old         cam0         licp   per-object median gain vs old
+same dir, rel<5      204        21.74        24.03        24.97   cam0: +1.44 (better in 84%); licp: +2.78 (better in 91%)
+ALL                  204        21.74        24.03        24.97   cam0: +1.44 (better in 84%); licp: +2.78 (better in 91%)
+cam0                         48 images  mean-of-image PSNR  26.65  pooled PSNR  26.35
+licp                         48 images  mean-of-image PSNR  29.46  pooled PSNR  29.09
+== done 09:03:18

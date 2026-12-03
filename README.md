@@ -3,12 +3,18 @@
 > **English summary.** An adapter that brings the [MAN TruckScenes](https://registry.opendata.aws/man-truckscenes/) truck dataset
 > (6 LiDARs, tractor + trailer, highway speeds) into [drivestudio](https://github.com/ziyc/drivestudio), plus Street
 > Gaussians reconstructions of several mini-split scenes on a single 8 GB laptop GPU, and an analysis of where the
-> method breaks: fast-moving vehicles on highways. Oncoming vehicles (scene 4, held-out frames, per-object PSNR) go
-> from 17.2 to 23.7 dB once two point-deletion rules of the density control stop removing the points of vehicles that
-> are seen in only a few frames; all 7 scenes improve. The improved setup also beats BézierGS (ICCV 2025) and
-> SurfaceGS (CVPR 2026 Findings) on oncoming vehicles in a same-data, same-metric comparison. On an 81-frame window,
-> SplatAD (CVPR 2025, ported to TruckScenes here) beats official StreetGS (+3.6 dB full image) once a seeding issue that
-> made its official setting diverge on this data is fixed, but the improved StreetGS stays best on oncoming vehicles (+2.8 dB).
+> method breaks: fast-moving vehicles on highways.
+>
+> **Update 2026-12-03: the sensor poses were the main problem.** (1) In the raw TruckScenes `ego_pose` table, roll and pitch
+> appear to be applied about the world axes instead of the vehicle axes (our geometric evidence over 7 scenes, not confirmed by
+> the dataset authors). (2) drivestudio's camera-pose optimisation is learned for training images only, so test cameras drift
+> away from the scene with every training step; this, not over-fitting, is most of what we had reported as "longer training
+> hurts". With LiDAR-registered poses and camera optimisation off, all 7 scenes improve: vehicles (1715 held-out
+> object-images, 8k steps) 22.8 → 25.5 dB, full image +0.8 to +3.4 dB over the dataset poses. The gain on oncoming vehicles
+> is smaller (23.1 → 24.5 dB, mostly from switching camera optimisation off). On nuScenes mini, one of two scenes improves.
+>
+> Earlier results in this README (density control, BézierGS / SurfaceGS / SplatAD comparisons) were obtained with the dataset
+> poses and camera optimisation on. They are kept as a record and marked where a conclusion no longer holds.
 
 ![scene 2 decomposition](assets/scene2_decomposition.gif)
 
@@ -16,6 +22,8 @@
 绿色 = 该部分没有内容（天空由单独的天空模型负责）。完整视频：[assets/scene2_decomposition.mp4](assets/scene2_decomposition.mp4)*
 
 **亮点（30 秒版）**
+- **2026-12-03 找到主要原因：传感器位姿不准，以及只优化训练相机。** 用激光雷达逐帧修正位姿并关掉相机优化后，7 个场景全部变好：
+  全部车辆 22.8 → **25.5**，迎面车 23.1 → **24.5**（见"位姿修正"）。这也**推翻了下面"训练越久越差是过拟合 / 删点造成的"这个解释**，旧内容保留并标注了更正
 - 把**卡车**数据集（6 个 LiDAR、牵引车 + 挂车、高速）接入 drivestudio，跑通 Street Gaussians 动态场景重建
 - 7 个场景批量实验（城区 / 高速，不同天气、车速），单张 8 GB 笔记本显卡完成
 - 分析失败模式（高速场景车辆差）：用重训和逐帧实验**依次排除**时间对齐、2 Hz 标注插值两个假设，定位到**快车在训练帧上就拟合不好**，问题在重建本身而不是车辆位置（见"分析"）
@@ -24,6 +32,106 @@
 - **和最新方法同数据、同指标对比**：迎面来车上，改进后的 StreetGS 23.9，高于 SurfaceGS（CVPR 2026 Findings）22.1 和 BézierGS（ICCV 2025）16.4（见"和最新方法对比"）
 - **把 SplatAD（CVPR 2025）接入 TruckScenes 并对比**：找到并修复它的官方设置在这份数据上训练发散的原因（每辆车的初始点太多）。
   官方对官方，SplatAD 更好（全图 +3.6 dB）；迎面来车上，改进后的 StreetGS 仍然最好（22.9 vs 20.1）（见"和 SplatAD 对比"）
+
+## 位姿修正（2026-12-03）：主要原因是传感器位姿，不是过拟合
+
+![pose fix](assets/pose_fix_compare.jpg)
+
+*测试帧。左：真实照片；中：数据集位姿；右：激光雷达修正的位姿（两者都关掉相机优化、8k 步、同一种子）。*
+
+### 找到的三个原因
+
+1. **TruckScenes 的 `ego_pose`：横滚和俯仰疑似作用在世界坐标轴上。** 按通常约定（车身坐标轴）去读，误差就随车头朝向变化。
+   把它换回车身坐标轴：`R_true = Rz(ψ) · R_ds · Rz(ψ)ᵀ`（ψ 是航向角，航向本身是对的）。
+   - 独立检验：把激光雷达配准得到的 1 秒姿态变化当参照（不受整体倾斜影响），7 个场景合并，括号里是斜率 / 相关系数：
+
+     | | 俯仰 | 横滚 | 偏航 |
+     |---|---|---|---|
+     | 数据集原样 | −0.28 / −0.48 | −0.18 / −0.26 | 1.00 / 1.00 |
+     | 换回车身坐标轴 | +0.51 / **+0.87** | +0.50 / **+0.87** | 不变 |
+
+   - 斜率只有 0.5，可能是因为相机和激光雷达装在驾驶室上、`ego_pose` 描述底盘，这一点没有单独验证。
+   - 检查过：我们预处理得到的车身旋转和原始 `ego_pose` 完全一致（差 1e-15 度），所以问题在原始表里。
+   - **没有得到数据集作者确认**，官方说明里 `ego_pose` 的姿态精度是 0.015°，也没有找到别人报告过。请把这一条当作我们的几何结论，而不是官方已知问题。
+2. **drivestudio 只优化训练图的相机位姿（`CamPose`），测试图保持不变。** 训练图的相机修正随步数近似线性变大
+   （平均旋转 5k / 15k / 30k 步 = 0.18° / 0.38° / 0.66°，相当于 0.7 / 1.4 / 2.5 像素），测试图是 0，所以练得越久，两者错得越远。
+   - **对照**（场景 4 第 32–112 帧，只给测试相机补上前后两个训练帧的平均修正，不读测试图，不重新训练）：
+
+     | 模型 | 迎面车，原样 | 迎面车，补上修正 |
+     |---|---|---|
+     | 5k 步 | 22.90 | 24.04 |
+     | 15k 步 | 19.96 | 23.97 |
+     | 官方 30k 步（出框就删） | 17.64 | 22.23 |
+
+   - 直接关掉相机优化（`model.CamPose.optim.all.lr=0`）效果几乎一样（5k：23.91），所以之后都关掉。关掉后，车辆分数在 5k 和 15k 步之间基本不变
+     （24.38 / 24.32）。
+3. **nuScenes：图像时刻和车框时刻不同步。** drivestudio 每帧只用一个车辆位姿，前视三个相机的拍摄时刻与它平均差约 ±25 ms（最多 87 ms），
+   10–15 m/s 的车错位约 0.3 m。TruckScenes 的前相机只差约 2 ms，没有这个问题。修正实验还在跑。
+
+### 修正方法（`pose_fix/lidar_posefix.py`）
+
+不读任何图像。先用短到长的帧距找一个固定俯仰偏移，再逐帧把静态激光雷达点配准到前面的地图（点到面、Huber、带先验）。相机、激光雷达和车框一起刚性移动。
+**测试帧的激光雷达不参与配准**，它们的位姿由前后训练帧插值得到。隔 0.2 / 0.5 / 1.0 秒的静态地图错位（7 场景平均，cm）：
+
+| 位姿 | 0.2 s | 0.5 s | 1.0 s |
+|---|---|---|---|
+| 数据集原样 | 6.3 | 12.7 | 20.5 |
+| 只换回车身坐标轴（不配准，`mk_swapfix.py`） | 3.4 | 5.5 | 7.9 |
+| 再加驾驶室相对底盘的 IMU 晃动 | 2.4 | 4.0 | 6.7 |
+| 激光雷达逐帧配准 | 1.7 | 1.9 | 2.1 |
+
+### 结果（TruckScenes 7 个场景，完整序列，8k 步，2 个前相机，种子 0，测试像素完全相同）
+
+"旧"= 以前开着相机优化的训练（数据集位姿）；后两列都关掉相机优化。单位 dB，逐车 PSNR 按像素加权合并。
+
+| 物体（样本数） | 旧 | 数据集位姿 | **激光雷达位姿** |
+|---|---|---|---|
+| 迎面车（238） | 23.11 | 24.26 | **24.53** |
+| 相对速度 5–25 m/s（704） | 22.50 | 24.37 | **25.44** |
+| 同向车（773） | 22.87 | 24.87 | **25.76** |
+| 全部（1715） | 22.79 | 24.65 | **25.50** |
+
+| 整图 PSNR | 场景 0 | 2 | 3 | 4 | 6 | 8 | 9 |
+|---|---|---|---|---|---|---|---|
+| 数据集位姿（关相机优化） | 26.65 | 24.66 | 27.20 | 27.65 | 24.29 | 32.08 | 25.58 |
+| 激光雷达位姿 | **29.46** | **28.03** | **28.00** | **29.74** | **27.55** | **33.22** | **28.33** |
+
+- 逐个样本看，激光雷达位姿比数据集位姿更好的占 75%，中位数 +0.73 dB。
+- **换种子**（场景 4、3，种子 0 / 1，全部车辆）：数据集位姿 24.65 / 24.56 和 24.85 / 24.84，激光雷达位姿 25.01 / 24.91 和 25.43 / 25.42。种子波动约 0.1 dB。
+- 场景 4 第 32–112 帧，5k 步，相机优化关：数据集位姿 → 固定俯仰 → 逐帧激光雷达，迎面车 23.91 → 24.35 → **24.65**，整图 27.76 → 29.28 → **30.05**。
+
+### nuScenes mini（第二个数据集，同样的算法）
+
+3 个前相机、8k 步、每 8 帧留 1 帧测试、种子 0。`ego_pose` 的高度在整个 mini 划分里恒为 0，而俯仰 / 横滚有 3–4° 的变化；隔 1 秒的静态地图错位从 17.0 cm（场景 0796）和 8.5 cm（1077）降到 0.8 和 0.7 cm。
+
+| 场景 | 指标 | 默认（开相机优化） | 关相机优化 | 激光雷达位姿 |
+|---|---|---|---|---|
+| 0796（白天） | 整图 / 全部车辆 | 21.00 / 18.77 | 21.11 / 19.13 | **22.20 / 20.07** |
+| 1077（夜间） | 整图 / 全部车辆 | 26.32 / 16.20 | 26.25 / 16.39 | 26.41 / 16.43 |
+
+1077 的车辆几乎没有提升，原因还在查（怀疑是上面第 3 条）。
+
+### 需要说明的地方
+
+- **迎面车受益最小**：相对数据集位姿只多 0.27 dB；从"旧"到现在的提升主要来自关掉相机优化。场景 4 的迎面车提升（+0.07 / +0.13，两个种子）在噪声范围内，场景 3 是 +0.7。
+- 测试相机的位姿也被修正过（由前后训练帧插值）。这是"传感器位姿更准"，不是让测试图参与训练；但和别的方法比时，应当让所有方法用同样的位姿。**还没有做这样的公平对照**。
+- 只有 8k 步、TruckScenes 两个场景有第二个种子、nuScenes 两个场景一个种子。官方 30k 步设置的对照还在跑。
+- nuScenes 的图像和标注按其条款只用于非商业研究，本仓库不包含 nuScenes 数据，只有我们算出的分数。
+
+复现（drivestudio 根目录，drivestudio 环境；脚本里的 `~/gs/...` 是我们本地用的路径，请按自己的目录修改）：
+
+```bash
+# 1. 激光雷达修正位姿（CPU，每个场景几分钟），写到新的数据根目录，不改原数据
+python pose_fix/lidar_posefix.py 4 processed_10Hz_lidar --no_test_lidar
+python pose_fix/lidar_posefix.py 5 processed_10Hz_lidar --dataset nuscenes --no_test_lidar
+# 2. 训练时用新的数据根目录，并关掉相机优化
+python tools/train.py ... data.data_root=data/truckscenes/processed_10Hz_lidar/mini model.CamPose.optim.all.lr=0.0
+# 3. 用原始数据的车框区域给渲染图打分（两种位姿的测试像素相同）；打分脚本由 other_methods/make_per_instance_from_renders.py 生成
+python tools/per_instance_from_renders.py --cfg <数据集位姿的 config> --renders <dir> --out test.csv
+```
+
+原始数据：`results/pose_fix/`（每辆车的 CSV、汇总和检验输出）。诊断脚本：`pose_fix/`（坐标轴检验 `diag_frame.py`、`diag_swap_lidar.py`，
+相机修正 `diag_campose.py`，nuScenes 时间 `diag_nusc_time.py`）。
 
 ## 这个项目做了什么
 
@@ -145,6 +253,10 @@ python tools/interp_analysis.py --dir <dir> --runs tr4:004_uniform
 
 ## 迎面来车：从 17.2 到 23.7（定位原因 + 修复）
 
+> **更正（2026-12-03）**：下面把"训练越久越差"归因于删点和过拟合，并得出"少训练占提升的 80%"。后来发现主因是**相机优化只作用于训练图**
+> （见"位姿修正"第 2 条）：补上测试相机修正后，官方 30k 从 17.64 升到 22.23，5k 从 22.90 升到 24.04，大部分差距消失。
+> 删点规则的事实（日志统计、关掉出框就删的 +0.6 到 +1.3 dB）仍然成立，但它对测试分数的贡献需要重新测量。下面保留原始记录。
+
 **指标**：官方的"车辆 PSNR"把所有车的像素混在一起，看不出是哪类车差。`tools/per_instance_metrics.py` 给**每辆车单独打分**：
 用 3D 框投影和车辆遮罩切出这辆车的像素，在测试帧（每 8 帧留 1 帧，不参与训练）上算 PSNR，再按像素加权合并。
 按相对自车的速度分 3 组：同向（< 5 m/s）、中速（5–25 m/s）、**迎面（≥ 25 m/s）**。场景 4 共 120 个迎面车画面。
@@ -238,6 +350,10 @@ python tools/interp_analysis.py --dir <dir> --runs tr4:004_uniform
 
 ## 和 SplatAD 对比（CVPR 2025，同一段 81 帧）
 
+> **更正（2026-12-03）**：这一节里 StreetGS 的分数都是在**数据集位姿、测试相机没有修正**的情况下测的，所以"官方 StreetGS 不如 SplatAD"不再是公平结论：
+> 给官方 StreetGS 30k 补上测试相机修正后，整图 24.90 → 28.66、迎面车 17.64 → 22.23（SplatAD 30k 是 28.53 / 20.10）。
+> SplatAD 是否有同样的问题没有检查，也没有用修正后的位姿重跑它。BézierGS / SurfaceGS 的对比同样用的是数据集位姿。下面保留原始记录。
+
 SplatAD（Hess et al., CVPR 2025，代码 [neurad-studio](https://github.com/georghess/neurad-studio)）和 StreetGS 同属
 "静态背景 + 跟着 3D 框走的车辆"，但它同时渲染相机和 LiDAR。neurad-studio 不支持 TruckScenes，所以写了数据接入（`other_methods/splatad/`）：
 
@@ -308,6 +424,9 @@ SplatAD 可以对卷帘快门建模：一张图从上到下逐行曝光，每一
 - 原始数据：`results/window_w32/compare_rs.txt` 和 `splatad_8k_rs*_test.csv`。
 
 ## 算法改进：车辆点的密度控制（第 1、2 步都没有效果）
+
+> **更正（2026-12-03）**：下面把 15k 比 5k 差解释为过拟合。后来发现主因是相机优化只作用于训练图（见"位姿修正"），关掉它之后 15k 和 5k 几乎一样。
+> 所以这两步"没有效果"是因为它们针对的不是真正的原因。
 
 目标：训练足够久让背景清楚，同时不误删少见快车的点。筛选都在场景 4 第 32–112 帧上做（`scripts/run_window.sh`），
 有效的改法再回到整段场景确认；每次开跑前做 19 项检查（`scripts/preflight_check.py`）。
@@ -409,7 +528,8 @@ tools/   安装适配器、打补丁、注册数据集、逐车打分与对比�
 scripts/ 环境安装、批量运行、快速实验、开跑前 19 项检查
 other_methods/   BézierGS / SurfaceGS 对比：数据转换、加载补丁、运行与打分脚本（云端 GPU 上用过的原样）
 other_methods/splatad/   SplatAD：TruckScenes 数据导出、neurad-studio 数据接入 + 补丁、LiDAR 俯仰角表、渲染与打分、卷帘快门测试
-results/ 结果表（csv / md）；results/oncoming/ 每辆车的测试帧成绩（上面各表的原始数据）
+pose_fix/ 激光雷达位姿修正、坐标轴修正、相机优化诊断、nuScenes 时间偏移（2026-12-03）
+results/ 结果表（csv / md）；results/oncoming/ 每辆车的测试帧成绩（上面各表的原始数据）；results/pose_fix/ 位姿修正的逐车成绩和检验输出
 results/window_w32/   场景 4 第 32–112 帧：SplatAD 对比、卷帘快门测试、算法改进各步的逐车成绩
 assets/  动图与对比图
 ```

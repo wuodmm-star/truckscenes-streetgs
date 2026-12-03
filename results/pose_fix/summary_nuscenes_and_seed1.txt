@@ -1,0 +1,55 @@
+== 2026-12-03 11:39:51 nuScenes mini: 3 front cams, 10 Hz, every 8th frame test, 800x450, 8k, no out-of-box cull, seed 0 (official drivestudio nuScenes config otherwise)
+def = camera optimisation ON (drivestudio default) | cam0 = OFF | licpcam0 = LiDAR-refined poses, test-frame LiDAR not used, + OFF
+01:07:40 [w1] nusc_s5_licpcam0 train rc=0 score rows 122 in 3096 s
+01:08:03 [w2] nusc_s5_cam0 train rc=0 score rows 122 in 3112 s
+01:23:17 [w1] nusc_s7_licpcam0 train rc=0 score rows 166 in 937 s
+01:23:50 [w2] nusc_s7_cam0 train rc=0 score rows 166 in 947 s
+01:51:54 [w2] nusc_s7_def train rc=0 score rows 166 in 1684 s
+01:59:21 [w1] nusc_s5_def train rc=0 score rows 122 in 2164 s
+02:13:46 [w2] ts_s4_licpcam0_seed1 train rc=0 score rows 222 in 1312 s
+02:21:16 [w1] ts_s4_origcam0_seed1 train rc=0 score rows 222 in 1315 s
+02:33:29 [w2] ts_s3_licpcam0_seed1 train rc=0 score rows 146 in 1183 s
+02:33:29 [w2] worker done
+02:39:15 [w1] ts_s3_origcam0_seed1 train rc=0 score rows 146 in 1079 s
+02:39:15 [w1] worker done
+
+######## nuScenes mini scene 5
+def                          72 images  mean-of-image PSNR  21.00  pooled PSNR  20.40
+cam0                         72 images  mean-of-image PSNR  21.11  pooled PSNR  20.50
+licpcam0                     72 images  mean-of-image PSNR  22.20  pooled PSNR  21.46
+121 paired object-images; pooled PSNR (pixel-weighted) per group
+group                  n          def         cam0     licpcam0   per-object median gain vs def
+same dir, rel<5       45        16.87        17.00        21.79   cam0: +0.19 (better in 58%); licpcam0: +3.21 (better in 84%)
+rel 5-25              72        19.06        19.48        19.97   cam0: +0.30 (better in 61%); licpcam0: +1.36 (better in 90%)
+oncoming rel>=25       4        18.87        18.91        19.29   cam0: +0.21 (better in 75%); licpcam0: +1.18 (better in 100%)
+ALL                  121        18.77        19.13        20.07   cam0: +0.22 (better in 60%); licpcam0: +1.89 (better in 88%)
+
+######## nuScenes mini scene 7
+def                          75 images  mean-of-image PSNR  26.32  pooled PSNR  24.60
+cam0                         75 images  mean-of-image PSNR  26.25  pooled PSNR  24.56
+licpcam0                     75 images  mean-of-image PSNR  26.41  pooled PSNR  24.72
+165 paired object-images; pooled PSNR (pixel-weighted) per group
+group                  n          def         cam0     licpcam0   per-object median gain vs def
+same dir, rel<5       36        17.67        18.01        18.00   cam0: +0.27 (better in 58%); licpcam0: +0.10 (better in 53%)
+rel 5-25              91        16.11        16.31        16.47   cam0: +0.24 (better in 60%); licpcam0: +0.49 (better in 70%)
+oncoming rel>=25      38        15.35        15.48        15.26   cam0: -0.21 (better in 45%); licpcam0: -0.03 (better in 42%)
+ALL                  165        16.20        16.39        16.43   cam0: +0.18 (better in 56%); licpcam0: +0.19 (better in 60%)
+
+== TruckScenes, full scenes, CamPose off, 8k: seed 0 (earlier) vs seed 1
+
+######## TruckScenes scene 4 (orig = dataset poses, licp = LiDAR poses)
+221 paired object-images; pooled PSNR (pixel-weighted) per group
+group                  n      orig_s0      orig_s1      licp_s0      licp_s1   per-object median gain vs orig_s0
+same dir, rel<5       34        21.36        20.98        28.38        28.48   orig_s1: -0.37 (better in 24%); licp_s0: +6.93 (better in 88%); licp_s1: +6.22 (better in 94%)
+rel 5-25              67        26.00        26.10        26.53        26.30   orig_s1: -0.02 (better in 49%); licp_s0: +1.02 (better in 81%); licp_s1: +1.16 (better in 78%)
+oncoming rel>=25     120        24.32        24.20        24.39        24.33   orig_s1: -0.09 (better in 47%); licp_s0: +0.77 (better in 75%); licp_s1: +0.70 (better in 65%)
+ALL                  221        24.65        24.56        25.01        24.91   orig_s1: -0.13 (better in 44%); licp_s0: +1.07 (better in 79%); licp_s1: +1.38 (better in 73%)
+
+######## TruckScenes scene 3 (orig = dataset poses, licp = LiDAR poses)
+145 paired object-images; pooled PSNR (pixel-weighted) per group
+group                  n      orig_s0      orig_s1      licp_s0      licp_s1   per-object median gain vs orig_s0
+same dir, rel<5       26        26.62        26.77        27.36        27.39   orig_s1: +0.10 (better in 58%); licp_s0: +2.20 (better in 96%); licp_s1: +2.51 (better in 88%)
+rel 5-25              44        25.59        25.46        25.89        25.86   orig_s1: +0.07 (better in 52%); licp_s0: +0.47 (better in 73%); licp_s1: +0.47 (better in 66%)
+oncoming rel>=25      75        24.02        24.04        24.72        24.70   orig_s1: +0.02 (better in 52%); licp_s0: +0.71 (better in 76%); licp_s1: +1.29 (better in 75%)
+ALL                  145        24.85        24.84        25.43        25.42   orig_s1: +0.07 (better in 53%); licp_s0: +0.75 (better in 79%); licp_s1: +1.27 (better in 74%)
+== done 11:41:13
