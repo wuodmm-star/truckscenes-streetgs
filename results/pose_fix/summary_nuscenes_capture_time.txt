@@ -1,0 +1,24 @@
+== 2026-12-03 13:14:17 nuScenes mini, 8k, CamPose off, LiDAR poses: one object pose per frame (licp) vs object pose at each image's capture time (licp_ct)
+
+######## nuScenes mini scene 5
+cam0                         72 images  mean-of-image PSNR  21.11  pooled PSNR  20.50
+licp                         72 images  mean-of-image PSNR  22.20  pooled PSNR  21.46
+licp_ct                      72 images  mean-of-image PSNR  22.38  pooled PSNR  21.68
+121 paired object-images; pooled PSNR (pixel-weighted) per group
+group                  n         cam0         licp      licp_ct   per-object median gain vs cam0
+same dir, rel<5       45        17.00        21.79        22.17   licp: +2.21 (better in 80%); licp_ct: +2.23 (better in 76%)
+rel 5-25              72        19.48        19.97        21.35   licp: +0.99 (better in 79%); licp_ct: +1.49 (better in 79%)
+oncoming rel>=25       4        18.91        19.29        22.90   licp: +0.87 (better in 100%); licp_ct: +3.15 (better in 75%)
+ALL                  121        19.13        20.07        21.50   licp: +1.30 (better in 80%); licp_ct: +1.65 (better in 78%)
+
+######## nuScenes mini scene 7
+cam0                         75 images  mean-of-image PSNR  26.25  pooled PSNR  24.56
+licp                         75 images  mean-of-image PSNR  26.41  pooled PSNR  24.72
+licp_ct                      75 images  mean-of-image PSNR  26.64  pooled PSNR  24.93
+165 paired object-images; pooled PSNR (pixel-weighted) per group
+group                  n         cam0         licp      licp_ct   per-object median gain vs cam0
+same dir, rel<5       36        18.01        18.00        18.11   licp: -0.04 (better in 47%); licp_ct: +0.19 (better in 56%)
+rel 5-25              91        16.31        16.47        18.16   licp: +0.15 (better in 60%); licp_ct: +1.27 (better in 82%)
+oncoming rel>=25      38        15.48        15.26        17.54   licp: +0.07 (better in 53%); licp_ct: +1.45 (better in 74%)
+ALL                  165        16.39        16.43        18.02   licp: +0.14 (better in 56%); licp_ct: +0.93 (better in 75%)
+== done 13:15:58

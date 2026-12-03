@@ -1,0 +1,75 @@
+--- a/models/nodes/rigid.py
++++ b/models/nodes/rigid.py
+@@ -34,6 +34,25 @@
+     
+     def set_cur_frame(self, frame_id: int):
+         self.cur_frame = frame_id
++
++    def set_frame_frac(self, frac: float):  # cam_time
++        self.frame_frac = float(frac)  # cam_time: capture time of the image minus the frame time, in frame intervals
++
++    def _frac_pose(self):  # cam_time: object (quats, trans) at time cur_frame + frame_frac (only when frame_frac != 0)
++        f, a = int(self.cur_frame), self.frame_frac  # cam_time
++        if self.in_test_set and f - 1 > 0 and f + 1 < self.num_frames:  # cam_time: test frame (own pose untrained)
++            f0, f1, w = f - 1, f + 1, (1.0 + a) / 2.0  # cam_time: between f-1 and f+1, as the default test path
++        else:  # cam_time
++            g = f + (1 if a > 0 else -1)  # cam_time
++            if not (0 <= g < self.num_frames):  # cam_time
++                return self.instances_quats[f], self.instances_trans[f]  # cam_time
++            f0, f1, w = f, g, abs(a)  # cam_time
++        q0, q1 = self.quat_act(self.instances_quats[f0]), self.quat_act(self.instances_quats[f1])  # cam_time
++        q1 = torch.where((q0 * q1).sum(-1, keepdim=True) < 0, -q1, q1)  # cam_time: same hemisphere
++        q = self.quat_act((1.0 - w) * q0 + w * q1)  # cam_time: nlerp
++        t = (1.0 - w) * self.instances_trans[f0] + w * self.instances_trans[f1]  # cam_time
++        ok = (self.instances_fv[f0] & self.instances_fv[f1])[:, None]  # cam_time
++        return torch.where(ok, q, self.instances_quats[f]), torch.where(ok, t, self.instances_trans[f])  # cam_time
+     def register_normalized_timestamps(self, normalized_timestamps: int):
+         self.normalized_timestamps = normalized_timestamps
+         
+@@ -401,6 +420,10 @@
+         """
+         assert means.shape[0] == self.point_ids.shape[0], \
+             "its a bug here, we need to pass the mask for points_ids"
++        if getattr(self, "frame_frac", 0.0) != 0.0:  # cam_time
++            _q, _t = self._frac_pose()  # cam_time
++            _rot = quat_to_rotmat(self.quat_act(_q))[self.point_ids[..., 0]]  # cam_time
++            return torch.bmm(_rot, means.unsqueeze(-1)).squeeze(-1) + _t[self.point_ids[..., 0]]  # cam_time
+         if self.in_test_set and os.environ.get("DS_TEST_POSE", "interp") != "own" and (
+             self.cur_frame - 1 > 0 and self.cur_frame + 1 < self.num_frames
+         ):
+@@ -450,6 +473,8 @@
+         """
+         assert quats.shape[0] == self.point_ids.shape[0], \
+             "its a bug here, we need to pass the mask for points_ids"
++        if getattr(self, "frame_frac", 0.0) != 0.0:  # cam_time
++            return quat_mult(self.quat_act(self._frac_pose()[0][self.point_ids[..., 0]]), self.quat_act(quats))  # cam_time
+         global_quats_cur_frame = self.instances_quats[self.cur_frame]
+         global_quats_per_pts = global_quats_cur_frame[self.point_ids[..., 0]]
+             
+--- a/models/trainers/scene_graph.py
++++ b/models/trainers/scene_graph.py
+@@ -1,6 +1,7 @@
+ from typing import Dict
+ import torch
+ import logging
++import json, os  # cam_time
+ 
+ from datasets.driving_dataset import DrivingDataset
+ from models.trainers.base import BasicTrainer, GSModelType
+@@ -225,6 +226,16 @@
+             model = self.models[class_name]
+             if hasattr(model, 'set_cur_frame'):
+                 model.set_cur_frame(self.cur_frame)
++        _ct = os.environ.get("DS_CAM_TIME")  # cam_time: per-image capture-time offset (gated, default off)
++        if _ct:  # cam_time
++            if not hasattr(self, "_cam_time"):  # cam_time
++                self._cam_time = json.load(open(_ct))  # cam_time
++                logger.info(f"[cam_time] object poses at each image's capture time, offsets from {_ct}")  # cam_time
++            _cid = int(camera_infos["cam_id"].flatten()[0])  # cam_time
++            _frac = float(self._cam_time["frac"].get(f"{int(self.cur_frame)}_{_cid}", 0.0))  # cam_time
++            for class_name in self.gaussian_classes.keys():  # cam_time
++                if hasattr(self.models[class_name], "set_frame_frac"):  # cam_time
++                    self.models[class_name].set_frame_frac(_frac)  # cam_time
+         
+         # prapare data
+         processed_cam = self.process_camera(

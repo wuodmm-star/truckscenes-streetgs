@@ -1,0 +1,14 @@
+== 2026-12-03 15:14:03 closed-form ego-pose axis fix, scene 4 window, 5k, CamPose off
+79 paired object-images; pooled PSNR (pixel-weighted) per group
+group                  n      5k_base      5k_cam0  5k_tiltcam0  5k_swapcam0 5k_swapcabcam0 5k_licpntcam0   per-object median gain vs 5k_base
+same dir, rel<5       10        21.30        21.66        26.31        26.32        26.58        28.71   5k_cam0: +0.47 (better in 80%); 5k_tiltcam0: +4.41 (better in 100%); 5k_swapcam0: +5.02 (better
+rel 5-25              12        24.78        26.29        25.91        25.62        25.83        25.62   5k_cam0: +1.36 (better in 100%); 5k_tiltcam0: +0.88 (better in 100%); 5k_swapcam0: +0.99 (bette
+oncoming rel>=25      57        22.90        23.91        24.35        24.22        24.07        24.65   5k_cam0: +1.79 (better in 91%); 5k_tiltcam0: +3.45 (better in 93%); 5k_swapcam0: +2.79 (better 
+ALL                   79        23.30        24.38        24.75        24.59        24.52        24.95   5k_cam0: +1.66 (better in 91%); 5k_tiltcam0: +3.37 (better in 95%); 5k_swapcam0: +2.81 (better 
+5k_base                      20 images  mean-of-image PSNR  27.40  pooled PSNR  27.20
+5k_cam0                      20 images  mean-of-image PSNR  27.76  pooled PSNR  27.58
+5k_tiltcam0                  20 images  mean-of-image PSNR  29.28  pooled PSNR  29.03
+5k_swapcam0                  20 images  mean-of-image PSNR  29.39  pooled PSNR  29.21
+5k_swapcabcam0               20 images  mean-of-image PSNR  29.80  pooled PSNR  29.67
+5k_licpntcam0                20 images  mean-of-image PSNR  30.05  pooled PSNR  29.92
+== done 15:14:26

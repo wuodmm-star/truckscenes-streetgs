@@ -1,0 +1,31 @@
+== 2026-12-03 14:44:29 OFFICIAL 30k schedule (cull on) vs ours; scene 4, window 32-112, 2 cams, same 20 test images, base object regions
+12:08:09 sg5 queue sg8 start (official 30k)
+13:20:40 sg5 30k_official_cam0 done
+14:43:42 sg5 30k_official_licpntcam0 done
+
+-- TEST: per-object pooled PSNR, paired (baseline = 5k_base)
+79 paired object-images; pooled PSNR (pixel-weighted) per group
+group                  n      5k_base 30k_official 30k_official_ci 30k_official_cam0 30k_official_licpntcam0      5k_cam0 5k_licpntcam0 15k_licpntcam0   per-object median gain vs 5k_base
+same dir, rel<5       10        21.30        18.03        23.36        22.01        29.01        21.66        28.71        29.31   30k_official: -3.36 (better in 20%); 30k_official_ci: +3.77 (better in 90%); 30k_official_cam0: +1.31 (better in 80%); 30k_offici
+rel 5-25              12        24.78        20.70        23.66        24.69        24.01        26.29        25.62        25.51   30k_official: -4.69 (better in 8%); 30k_official_ci: +0.73 (better in 58%); 30k_official_cam0: +1.21 (better in 58%); 30k_officia
+oncoming rel>=25      57        22.90        17.64        22.23        23.38        23.73        23.91        24.65        24.69   30k_official: -5.91 (better in 2%); 30k_official_ci: -0.05 (better in 49%); 30k_official_cam0: +0.94 (better in 65%); 30k_officia
+ALL                   79        23.30        18.29        22.59        23.67        23.86        24.38        24.95        24.95   30k_official: -5.56 (better in 5%); 30k_official_ci: +0.38 (better in 56%); 30k_official_cam0: +1.01 (better in 66%); 30k_officia
+
+-- per-object LPIPS (test)
+per-object LPIPS on the test images (object only; lower = better), pixel-weighted mean
+group                 n      5k_base 30k_official 30k_official_ci 30k_official_cam0 30k_official_licpntcam0      5k_cam0 5k_licpntcam0 15k_licpntcam0
+same dir rel<5       10       0.0208       0.0198       0.0141       0.0204       0.0035       0.0204       0.0029       0.0028
+rel 5-25             12       0.0425       0.0581       0.0439       0.0440       0.0418       0.0364       0.0387       0.0347
+oncoming rel>=25     57       0.0626       0.0884       0.0671       0.0626       0.0598       0.0526       0.0514       0.0470
+ALL                  79       0.0564       0.0789       0.0598       0.0568       0.0539       0.0477       0.0471       0.0429
+
+-- full-image PSNR (test)
+5k_base                      20 images  mean-of-image PSNR  27.40  pooled PSNR  27.20
+30k_official                 20 images  mean-of-image PSNR  24.90  pooled PSNR  24.47
+30k_official_ci              20 images  mean-of-image PSNR  28.66  pooled PSNR  28.55
+30k_official_cam0            20 images  mean-of-image PSNR  27.85  pooled PSNR  27.72
+30k_official_licpntcam0      20 images  mean-of-image PSNR  30.06  pooled PSNR  29.94
+5k_cam0                      20 images  mean-of-image PSNR  27.76  pooled PSNR  27.58
+5k_licpntcam0                20 images  mean-of-image PSNR  30.05  pooled PSNR  29.92
+15k_licpntcam0               20 images  mean-of-image PSNR  30.25  pooled PSNR  30.09
+== done 14:45:26
